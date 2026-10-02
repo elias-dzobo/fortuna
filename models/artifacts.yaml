@@ -17,29 +17,42 @@
 
 artifacts:
   # ---------------------------------------------------------------------------
-  # Qwen3-0.6B, 8-bit dynamic activations + 4-bit weights, ExecuTorch (XNNPACK).
-  # This is the file the app currently loads (model_server/qwen3_0_6b_8da4w.pte,
-  # ~900 MB). Provenance is UNRESOLVED: the repo has 3 unreconciled exports
-  # (472 MB / 900 MB / 1.2 GB) and no pinned recipe yet, so this starts as
-  # community tier until we reproduce it from source (→ gold) or confirm origin.
+  # Qwen3-0.6B (FINE-TUNED), 8-bit dynamic activations + 4-bit weights, ExecuTorch.
+  # The file the app currently loads (model_server/qwen3_0_6b_8da4w.pte, 900 MB),
+  # size-verified. PROVENANCE (resolved): this is NOT base Qwen3-0.6B — it is a
+  # fine-tune produced by the local Unsloth notebook
+  # (Qwen3_(0_6B)_Phone_Deployment.ipynb) on unsloth/OpenMathReasoning-mini +
+  # mlabonne/FineTome-100k, with QAT, saved via torchao and exported to .pte.
+  #
+  # Perf-representative (same architecture/params/quant → identical latency &
+  # throughput as a base-weights export), so it is fine as the Tier-1 engine
+  # bring-up / performance baseline. But because the weights are fine-tuned and
+  # the export recipe/versions are not fully pinned, it stays COMMUNITY tier and
+  # must NOT be used as a quality or provenance baseline. The gold base-model
+  # artifact comes with the PTQ/QAT pipeline (spec §4.3).
   # ---------------------------------------------------------------------------
-  - id: qwen3-0.6b.8da4w.executorch
+  - id: qwen3-0.6b-ft.8da4w.executorch
     model: qwen3-0.6b
+    fine_tune:                 # present => derived weights, not base
+      datasets: [unsloth/OpenMathReasoning-mini, mlabonne/FineTome-100k]
+      tool: unsloth
+      note: local notebook export; not base Qwen3-0.6B
     runtime:
       name: executorch
-      version: TODO            # exact ExecuTorch version used for export
+      version: TODO            # exact ExecuTorch version unknown (notebook used torchao 0.14.0 / torch 2.9.0)
       backend: xnnpack
     format: pte
     quant:
       method: 8da4w
       group_size: 32
-      type: QAT                # notebook applied QAT (Unsloth) — confirm
+      type: QAT                # Unsloth applied QAT during fine-tuning
     provenance:
-      tier: community          # → promote to gold once reproduced via recipe
-      recipe: null             # TODO: scripts/export_qwen3_8da4w.* once pipeline exists
-      prebuilt_from: null      # TODO: record origin if ingested rather than self-built
+      tier: community          # fine-tuned + recipe not pinned
+      recipe: null             # gold requires a pinned, re-runnable recipe (pipeline TODO)
+      prebuilt_from: local notebook (Qwen3_(0_6B)_Phone_Deployment.ipynb)
     file:
-      hf_repo: TODO            # target: edgebench/artifacts
+      hf_repo: TODO            # not yet published; target: edgebench/artifacts
+      local_path: fortuna-ios/model_server/qwen3_0_6b_8da4w.pte  # gitignored
       filename: qwen3_0_6b_8da4w.pte
       size_bytes: 944034688
-      sha256: TODO             # hash the chosen baseline file
+      sha256: d416bcc4bd14d6a084c8c2491f047cb0a20cbea0c89b74506c7328d8dc3a203c
