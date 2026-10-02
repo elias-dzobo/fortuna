@@ -1,0 +1,45 @@
+# edgebench model registry — ARTIFACTS (device-ready builds)
+#
+# One source model (models.yaml) → many artifacts (one per runtime/format/quant).
+# Each artifact is a benchmarkable BUILD. See docs/EDGEBENCH_SPEC.md §3, §4.
+#
+# provenance.tier:
+#   gold      — produced by edgebench's own PTQ/QAT pipeline with a pinned,
+#               re-runnable `recipe`; reproducible from source.
+#   community — pre-converted file ingested from HF (record `prebuilt_from`);
+#               recipe may be unknown; lower-trust but useful for coverage.
+#
+# `file.sha256` is MANDATORY and verified before every run. Leave as TODO only
+# until the baseline is picked and hashed.
+#
+# Contribute an artifact: open a PR adding an entry here. Include a `recipe` to
+# qualify for gold tier; otherwise it is recorded as community tier.
+
+artifacts:
+  # ---------------------------------------------------------------------------
+  # Qwen3-0.6B, 8-bit dynamic activations + 4-bit weights, ExecuTorch (XNNPACK).
+  # This is the file the app currently loads (model_server/qwen3_0_6b_8da4w.pte,
+  # ~900 MB). Provenance is UNRESOLVED: the repo has 3 unreconciled exports
+  # (472 MB / 900 MB / 1.2 GB) and no pinned recipe yet, so this starts as
+  # community tier until we reproduce it from source (→ gold) or confirm origin.
+  # ---------------------------------------------------------------------------
+  - id: qwen3-0.6b.8da4w.executorch
+    model: qwen3-0.6b
+    runtime:
+      name: executorch
+      version: TODO            # exact ExecuTorch version used for export
+      backend: xnnpack
+    format: pte
+    quant:
+      method: 8da4w
+      group_size: 32
+      type: QAT                # notebook applied QAT (Unsloth) — confirm
+    provenance:
+      tier: community          # → promote to gold once reproduced via recipe
+      recipe: null             # TODO: scripts/export_qwen3_8da4w.* once pipeline exists
+      prebuilt_from: null      # TODO: record origin if ingested rather than self-built
+    file:
+      hf_repo: TODO            # target: edgebench/artifacts
+      filename: qwen3_0_6b_8da4w.pte
+      size_bytes: 944034688
+      sha256: TODO             # hash the chosen baseline file
