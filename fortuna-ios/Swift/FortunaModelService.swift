@@ -223,90 +223,21 @@ class FortunaModelService {
         return result
     }
     
-    /// Generates a Financial Vibe profile based on user data
-    /// - Parameter userData: Dictionary containing user financial information
-    /// - Returns: Generated Financial Vibe profile
-    func generateFinancialVibe(userData: [String: Any]) async throws -> String {
-        let prompt = formatVibePrompt(userData: userData)
-        
-        return try await generate(
-            prompt: prompt,
-            maxTokens: 512,
-            temperature: 0.8
-        )
-    }
-    
-    /// Generates a chat response with financial context
-    /// - Parameters:
-    ///   - message: User's message
-    ///   - context: Financial context summary
-    /// - Returns: AI response
-    func chat(message: String, context: String) async throws -> String {
-        let prompt = formatChatPrompt(message: message, context: context)
-        
-        return try await generate(
-            prompt: prompt,
-            maxTokens: 256,
-            temperature: 0.7
-        )
-    }
-    
     // MARK: - Prompt Formatting
-    
-    /// Formats a chat prompt with the Qwen3 chat template
-    private func formatChatPrompt(message: String, context: String) -> String {
-        // Qwen3 uses a specific chat template format
-        // This matches the chat_template.jinja in the tokenizer
+
+    /// Wraps raw user text in the Qwen3 chat template. Domain-free: edgebench
+    /// measures the engine, not any app's persona, so there is no system prompt
+    /// beyond an optional caller-supplied one.
+    func formatPrompt(_ userText: String, system: String? = nil) -> String {
+        let systemBlock = system.map { "<|im_start|>system\n\($0)\n<|im_end|>\n" } ?? ""
         return """
-        <|im_start|>system
-        You are Fortuna, a friendly and supportive AI financial advisor for Gen Z users. \
-        You help users understand their money and make better financial decisions. \
-        Be casual, use simple language, and be encouraging. Keep responses concise (2-3 sentences max).
-        
-        User's Financial Context:
-        \(context)
-        <|im_end|>
-        <|im_start|>user
-        \(message)
+        \(systemBlock)<|im_start|>user
+        \(userText)
         <|im_end|>
         <|im_start|>assistant
         """
     }
-    
-    /// Formats user data into a prompt for vibe generation
-    private func formatVibePrompt(userData: [String: Any]) -> String {
-        let age = userData["age"] as? Int ?? 0
-        let income = userData["monthlyIncome"] as? Double ?? 0
-        let savings = userData["savings"] as? Double ?? 0
-        let debts = userData["debts"] as? [[String: Any]] ?? []
-        let totalDebt = debts.reduce(0.0) { sum, debt in
-            sum + (debt["balance"] as? Double ?? 0)
-        }
-        
-        return """
-        <|im_start|>system
-        You are Fortuna, a financial advisor that creates personalized "Financial Vibe" profiles. \
-        Respond in JSON format only.
-        <|im_end|>
-        <|im_start|>user
-        Based on this data, create a Financial Vibe profile:
-        - Age: \(age)
-        - Monthly Income: $\(Int(income))
-        - Savings: $\(Int(savings))
-        - Total Debt: $\(Int(totalDebt))
-        
-        Assign:
-        1. Primary Vibe (from: Main Character Energy, Glow Up in Progress, The Balancer, Planting Seeds, Debt Slayer Mode, Living on the Edge)
-        2. Risk Profile (from: Steady Eddie, Calculated Risk-Taker, Bold Moves Only, Mood Dependent)
-        3. A 2-3 sentence personalized summary in casual, encouraging Gen Z tone
-        4. Top 3 financial priorities
-        
-        Respond in JSON format.
-        <|im_end|>
-        <|im_start|>assistant
-        """
-    }
-    
+
     // MARK: - Memory Management
     
     /// Unloads the model from memory

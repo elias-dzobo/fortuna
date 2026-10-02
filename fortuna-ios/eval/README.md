@@ -1,47 +1,44 @@
-# Mini Evaluation Suite (Quantized vs FP32)
+# edgebench workload matrix
 
-This suite compares two `.pte` model variants on-device:
-- Quantized (for example `qwen3_0_6b_8da4w.pte`)
-- Full precision FP32 export
+On-device benchmark workloads for comparing model builds (runtime × quant × device).
 
-## What it measures
-- End-to-end latency per prompt (`latencyMs`)
-- Generated token count (`generatedTokenCount`)
-- Simple quality proxy (`keywordHitRate`) based on required keywords per test prompt
+## The 2×2 matrix
 
-Prompt set lives in:
-- `eval/miniEvalPrompts.ts`
+Workloads live in [`benchmarkWorkloads.ts`](./benchmarkWorkloads.ts) and isolate the
+two cost centers of LLM inference:
 
-## Run a model evaluation on device
-1. Start your model file server and Expo dev server.
-2. Set model env vars before starting Expo:
+| | short response | long response |
+|---|---|---|
+| **short prompt** | overhead floor | sustained decode (tok/s) |
+| **long prompt** | prefill / TTFT | end-to-end split |
 
-```bash
-export EXPO_PUBLIC_MODEL_FILENAME="qwen3_0_6b_8da4w.pte"
-export EXPO_PUBLIC_EXPECTED_MODEL_SIZE_BYTES="944034688"
-export EXPO_PUBLIC_MODEL_SERVER_BASE_URL="http://<YOUR_MAC_IP>:8000/model_server"
+- **Prompt length** stresses **prefill** → shows up in **TTFT**.
+- **Response length** stresses **decode** → shows up in **tok/s** (and thermal drift).
+
+## What's measured (per workload)
+
+- `ttftMs` — prefill latency (submit → first token)
+- `decodeTokPerSec` — tokens *after* the first, over the decode window only
+  (prefill excluded, so this is the bandwidth-bound number)
+- `totalMs`, `generatedTokens`
+
+## Run it
+
+Launch the app on a **physical device** (the simulator has no Neural Engine and
+uses the Mac's memory bandwidth — its numbers lie), open the benchmark screen, and
+tap **Run benchmark matrix**. A structured run record is saved to app documents:
+
+```
+.../edgebench_runs/<model>_<timestamp>.json
 ```
 
-3. Open `ExecuTorchTestScreen` and tap `Run Mini Eval Suite`.
-4. The run JSON is saved under app documents:
-   - `.../eval_runs/<model>_<timestamp>.json`
+## Known limitations (honest, by design)
 
-Repeat with your FP32 `.pte` by changing env vars.
-
-## Compare quantized vs fp32 runs
-From `fortuna-ios/`:
-
-```bash
-npm run eval:compare -- <quantized_run.json> <fp32_run.json>
-```
-
-Example:
-
-```bash
-npm run eval:compare -- /path/to/q_run.json /path/to/fp32_run.json
-```
-
-The script prints aggregate and per-case comparison:
-- average latency
-- average token count
-- keyword hit-rate delta
+- **`react-native-executorch@0.6.0` cannot force output length** (no
+  `max_new_tokens`), so "response length" is *requested* via the prompt, not
+  guaranteed. True fixed-length decode needs a runtime path that can cap tokens.
+- **RN does not expose SoC / RAM / thermal state / power source** — the run record
+  logs these as gaps rather than faking them. Capturing them requires the native
+  (Swift) measurement path (`Swift/FortunaModelService.swift` + `Benchmark.swift`).
+- Single run per workload for now; percentiles over N runs come with the spec
+  (`docs/EDGEBENCH_SPEC.md`, TODO).
