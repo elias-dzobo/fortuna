@@ -49,3 +49,9 @@ data/
 # Logs & OS
 *.log
 .DS_Store
+
+# Xcode (edgebench-ios)
+**/xcuserdata/
+**/*.xcuserstate
+**/DerivedData/
+*.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist

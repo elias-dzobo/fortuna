@@ -2,16 +2,17 @@
 //  EdgebenchEngine.swift
 //  edgebench — Tier-1 native measurement engine (ExecuTorch / iOS)
 //
-//  Drives ExecuTorch's TextLLMRunner, runs the 2x2 workload matrix with a FORCED
+//  Drives ExecuTorch's TextRunner, runs the 2x2 workload matrix with a FORCED
 //  decode length (the thing react-native-executorch could not do), records
 //  TTFT / decode tok/s / peak RSS per run via BenchmarkRecorder, captures the
 //  device environment, and emits a spec-compliant run record (docs/EDGEBENCH_SPEC.md).
 //
-//  API reference: ExecuTorch 1.x "Running LLMs on iOS".
-//    TextLLMRunner(modelPath:tokenizerPath:specialTokens:)
+//  API reference: ExecuTorch v1.5.0 (ExecuTorchLLMTextRunner, NS_SWIFT_NAME TextRunner).
+//    TextRunner(modelPath:tokenizerPath:)                   // HF json tokenizer (Qwen3/Phi)
+//    TextRunner(modelPath:tokenizerPath:specialTokens:)     // tokenizers needing explicit specials
 //    try runner.load()
-//    try runner.generate(prompt, Config { $0.sequenceLength = N }) { token in ... }
-//    runner.reset()   // clears KV cache + stats between runs
+//    try runner.generate(prompt, Config { $0.sequenceLength = N; $0.maximumNewTokens = M; $0.temperature = 0 }) { token in ... }
+//    runner.reset()   // clears KV cache + start position between runs
 //  This API is marked experimental upstream — if a symbol moved, it moved here.
 //
 
@@ -29,10 +30,13 @@ struct Workload {
     let responseClass: String     // "short" | "long"
     let label: String
     let prompt: String
-    /// Max total sequence length for this workload. NOTE: the current baseline
+    /// Max total sequence length (context ceiling). NOTE: the current baseline
     /// .pte was exported with max_context_length 1024, so long workloads are
     /// capped here; a gold artifact with a larger context is future work.
     let sequenceLength: Int
+    /// Forced number of NEW tokens to generate (Config.maximumNewTokens). This is
+    /// how we pin the decode window exactly — the thing the RN path could not do.
+    let maxGenTokens: Int
 }
 
 enum Workloads {
@@ -60,19 +64,19 @@ enum Workloads {
         Workload(id: "sp-sr", promptClass: "short", responseClass: "short",
                  label: "short prompt -> short response",
                  prompt: "What is 17 + 26? Reply with only the number.",
-                 sequenceLength: 256),
+                 sequenceLength: 256, maxGenTokens: 32),
         Workload(id: "sp-lr", promptClass: "short", responseClass: "long",
                  label: "short prompt -> long response",
                  prompt: "Explain in thorough detail how a bicycle converts pedaling into forward motion.",
-                 sequenceLength: 1024),
+                 sequenceLength: 1024, maxGenTokens: 512),
         Workload(id: "lp-sr", promptClass: "long", responseClass: "short",
                  label: "long prompt -> short response",
                  prompt: "\(longContext)\n\nIn one short sentence, what is the main idea of the passage above?",
-                 sequenceLength: 1024),
+                 sequenceLength: 1024, maxGenTokens: 32),
         Workload(id: "lp-lr", promptClass: "long", responseClass: "long",
                  label: "long prompt -> long response",
                  prompt: "\(longContext)\n\nSummarize the passage, then expand on each point in detail.",
-                 sequenceLength: 1024),
+                 sequenceLength: 1024, maxGenTokens: 512),
     ]
 }
 
@@ -135,13 +139,15 @@ final class EdgebenchEngine {
     private let specialTokens: [String]
     private let buildMeta: BuildInfo   // identity fields from the registry (sha256, quant, …)
 
-    private var runner: TextLLMRunner?
+    private var runner: TextRunner?
     private var loadTimeMs: Double = 0
     private var modelSizeMB: Double = 0
 
     /// `buildMeta` carries the registry identity for this artifact. load_time_ms and
     /// model_size_mb are filled in by `load()`; the rest you pass from artifacts.yaml.
-    init(modelPath: String, tokenizerPath: String, specialTokens: [String], buildMeta: BuildInfo) {
+    /// `specialTokens` is optional — leave it empty for an HF `tokenizer.json`
+    /// (Qwen3/Phi), which already carries its own special tokens.
+    init(modelPath: String, tokenizerPath: String, specialTokens: [String] = [], buildMeta: BuildInfo) {
         self.modelPath = modelPath
         self.tokenizerPath = tokenizerPath
         self.specialTokens = specialTokens
@@ -149,14 +155,38 @@ final class EdgebenchEngine {
     }
 
     func load() throws {
+        // --- diagnostics: confirm the bundled files are really there + their sizes ---
+        func sizeMB(_ p: String) -> String {
+            guard let n = (try? FileManager.default.attributesOfItem(atPath: p)[.size] as? NSNumber) ?? nil
+            else { return "MISSING" }
+            return String(format: "%.1f MB", n.doubleValue / 1_048_576.0)
+        }
+        print("edgebench: load() model=\(modelPath) [\(sizeMB(modelPath))]")
+        print("edgebench: load() tokenizer=\(tokenizerPath) [\(sizeMB(tokenizerPath))]")
+
         let t0 = DispatchTime.now().uptimeNanoseconds
-        let r = TextLLMRunner(modelPath: modelPath, tokenizerPath: tokenizerPath, specialTokens: specialTokens)
-        try r.load()
+        // HF json tokenizers use the 2-arg init; tokenizers needing explicit
+        // specials (e.g. some SentencePiece/tiktoken exports) use the 3-arg init.
+        let r = specialTokens.isEmpty
+            ? TextRunner(modelPath: modelPath, tokenizerPath: tokenizerPath)
+            : TextRunner(modelPath: modelPath, tokenizerPath: tokenizerPath, specialTokens: specialTokens)
+        do {
+            try r.load()
+        } catch {
+            let ns = error as NSError
+            print("edgebench: ❌ LOAD failed — domain=\(ns.domain) code=\(ns.code) userInfo=\(ns.userInfo)")
+            throw error
+        }
         let t1 = DispatchTime.now().uptimeNanoseconds
         runner = r
         loadTimeMs = Double(t1 &- t0) / 1_000_000.0
-        modelSizeMB = (try? FileManager.default.attributesOfItem(atPath: modelPath)[.size] as? NSNumber)?
-            .doubleValue.map { $0 / 1_048_576.0 } ?? 0
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: modelPath),
+           let size = attrs[.size] as? NSNumber {
+            modelSizeMB = size.doubleValue / 1_048_576.0
+        } else {
+            modelSizeMB = 0
+        }
+        print("edgebench: ✅ model loaded \(String(format: "%.0f", modelSizeMB)) MB in \(String(format: "%.0f", loadTimeMs)) ms")
     }
 
     /// Wrap raw text in the Qwen3 chat template (domain-free: no persona system prompt).
@@ -172,12 +202,15 @@ final class EdgebenchEngine {
         rec.start()
         do {
             try runner.generate(chatWrap(w.prompt), Config {
-                $0.temperature = 0.0
+                $0.temperature = 0.0               // greedy: deterministic perf path
                 $0.sequenceLength = w.sequenceLength
+                $0.maximumNewTokens = w.maxGenTokens  // pin the decode window exactly
             }) { _ in
                 rec.recordToken()            // first call = TTFT; rest = decode
             }
         } catch {
+            let ns = error as NSError
+            print("edgebench: ❌ GENERATE failed (\(w.id)) — domain=\(ns.domain) code=\(ns.code) userInfo=\(ns.userInfo)")
             throw EngineError.generateFailed("\(error)")
         }
         return rec.finish()

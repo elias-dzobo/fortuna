@@ -22,13 +22,14 @@ struct EdgebenchApp: App {
 // Current baseline: qwen3-0.6b-ft.8da4w.executorch (community tier, a fine-tune —
 // perf-representative, not a quality baseline). See docs/EDGEBENCH_SPEC.md §4.
 enum Bundled {
-    static let modelResource = "qwen3_0_6b_8da4w"        // qwen3_0_6b_8da4w.pte in the app bundle
+    static let modelResource = "Qwen3-0.6B-8da4w-2k"        // qwen3_0_6b_8da4w.pte in the app bundle
     static let tokenizerResource = "tokenizer"           // tokenizer.json in the app bundle
 
-    // VERIFY against your tokenizer.json. Qwen3 chat/control tokens; the baseline
-    // export's metadata listed eos ids 200020 / 199999, so confirm these match the
-    // tokenizer you actually ship, or generation may not stop correctly.
-    static let specialTokens = ["<|im_start|>", "<|im_end|>", "<|endoftext|>"]
+    // Empty: Qwen3 ships an HF tokenizer.json that already carries its special
+    // tokens, so the engine uses TextRunner's 2-arg initializer (same as the
+    // upstream Phi-4 json-tokenizer test). If generation doesn't stop correctly,
+    // that points at a tokenizer.json mismatch, not a missing specials list here.
+    static let specialTokens: [String] = []
 
     static let buildMeta = BuildInfo(
         artifact_id: "qwen3-0.6b-ft.8da4w.executorch",
