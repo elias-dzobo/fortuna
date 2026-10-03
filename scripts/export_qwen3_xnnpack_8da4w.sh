@@ -36,6 +36,14 @@ RAW="https://raw.githubusercontent.com/pytorch/executorch/v${ET_VERSION}/example
 curl -fsSL -o 0_6b_config.json           "${RAW}/0_6b_config.json"
 curl -fsSL -o qwen3_xnnpack_q8da4w.yaml  "${RAW}/qwen3_xnnpack_q8da4w.yaml"
 
+# Drop the FUSED custom SDPA op. Its ahead-of-time lib (libcustom_ops_aot_lib.so)
+# is prebuilt against a specific torch ABI and fails to load on Colab's Python
+# 3.13 / torch toolchain ("undefined symbol: _ZNR5torch7Library4_def…"). We keep
+# the KV cache (use_kv_cache stays True) and just skip the sdpa_with_kv_cache
+# fusion; the .pte still runs, using standard attention. Revisit the fused op
+# later with a pinned Python 3.11 + matching torch if we want that optimization.
+sed -i 's/use_sdpa_with_kv_cache: *True/use_sdpa_with_kv_cache: False/' qwen3_xnnpack_q8da4w.yaml
+
 echo "==> converting HF weights -> ExecuTorch checkpoint"
 # convert_weights.py: positional (input_dir, output)
 python -m executorch.examples.models.qwen3.convert_weights "${QWEN_DIR}" qwen3_0_6b_converted.bin
