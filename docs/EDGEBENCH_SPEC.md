@@ -229,6 +229,7 @@ Versioned JSON. `schemaVersion` tracks this spec. Target shape:
     "soc": null, "ram_gb": null,
     "thermal_state": null, "power_source": null, "low_power_mode": null
   },
+  "thinking": false,            // reasoning mode (Qwen3 /no_think when false)
   "workloads": [
     {
       "id": "lp-sr",
@@ -237,12 +238,20 @@ Versioned JSON. `schemaVersion` tracks this spec. Target shape:
       "ttft_ms":            { "p50": 0, "p90": 0, "runs": 1 },
       "decode_tok_per_sec": { "p50": 0, "p90": 0, "runs": 1 },
       "total_ms":           { "p50": 0, "p90": 0, "runs": 1 },
-      "generated_tokens": 0
+      "generated_tokens": 0,
+      // ExecuTorch's own PyTorchObserver numbers, for cross-validation; null if uncaptured
+      "et_prefill_tok_per_sec_median": null,
+      "et_decode_tok_per_sec_median": null,
+      "et_ttft_ms_median": null
     }
   ],
   "generatedAt": "…"
 }
 ```
+
+**Validation:** each run also captures ExecuTorch's `PyTorchObserver` telemetry and
+records `et_*` alongside our own measurement. When both are present they should agree;
+a divergence means our harness (or the observer) is wrong — the benchmark checks itself.
 
 ## 9. Current implementation vs. spec (honest gap table)
 
