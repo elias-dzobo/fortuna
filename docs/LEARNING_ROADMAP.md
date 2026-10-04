@@ -71,15 +71,19 @@ cache), seq length (prefill), dtype/quantization (hidden in torchao save step).
 
 | Date | Build | Backend | Size MB | Load ms | TTFT ms | decode tok/s | Peak MB | Device | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| 2026-10-04 | qwen3-0.6b 8da4w gold (ET1.5.0) | xnnpack | 451 | 1273 | ~0 (broken) | ~1.8 | ~1626 | iPhone 16 Plus (A18) | ⚠️ FIRST run. Debug build + thermal=serious. TTFT mis-measured (prefill leaking into decode window). ~30× below physical expectation — see below. |
+| 2026-10-04 | qwen3-0.6b 8da4w gold (ET1.5.0, no-sdpa) | xnnpack | 451 | 1273 | ~0 (broken) | ~1.8 | ~1626 | iPhone 16 Plus (A18) | Run 1. Debug build + thermal=serious. TTFT mis-measured. |
+| 2026-10-04 | qwen3-0.6b 8da4w gold (ET1.5.0, no-sdpa) | xnnpack | 451 | 1247 | 818 / 2930 (short/long prompt) | 1.85–1.91 flat | ~1655 | iPhone 16 Plus (A18) | Run 2. **Release**, thinking off, thermal=serious. TTFT fixed (scales with prompt). Decode FLAT across context → KV-cache bottleneck confirmed. |
 
-**Reading the first result (the gap is the lesson):**
-- Measured decode ≈ **1.8 tok/s**. Eq.1 ceiling for a ~0.45 GB model on ~60 GB/s ≈
-  **~130 tok/s**; realistic CPU/XNNPACK ≈ 25–50 tok/s. We're ~30× under → a
-  *non-physical* bottleneck, not mere inefficiency.
-- Prime suspects: (1) **Debug build / debug ExecuTorch libs** (unoptimized C++),
-  (2) **thermal_state=serious** (device already throttling). Both inflate time hugely.
-- TTFT ≈ 0 ms is a **harness bug**: the first token callback fires at ~t0, so prefill
-  falls inside the decode window (visible as lp-sr decode 1.57 < sp-sr 1.85 — the long
-  prompt's prefill is being charged to decode). Must separate TTFT properly.
-- Next: re-run **Release build on a cool device**; then fix TTFT measurement.
+**The lesson (confirmed across two runs):**
+- Decode is **~1.9 tok/s, flat** across all four workloads and **~17× slower than
+  prefill** — the signature of full-context attention every decode step, i.e. the
+  fused `use_sdpa_with_kv_cache` we had to disable on Colab is the bottleneck. NOT the
+  build (Release unchanged it), NOT measurement (TTFT now scales correctly:
+  short-prompt ~820 ms vs long-prompt ~2900 ms), NOT thinking.
+- Eq.1 ceiling for ~0.45 GB on ~60 GB/s ≈ **130 tok/s**; realistic ≈ 25–50. We're ~15×
+  under purely from the broken KV cache.
+- Confound still present: thermal=serious (phone grinding ~1 h matrices) — drags the
+  absolute number but cannot cause the flat-across-context structure.
+- TTFT harness bug fixed by excluding the runner's priming callback (<5 ms).
+- Next: re-export WITH fused SDPA (`scripts/export_qwen3_xnnpack_8da4w.sh`, fresh-venv
+  fix), on a cooled device. Expect decode to jump to the 20–50 tok/s range.

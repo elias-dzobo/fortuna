@@ -1,30 +1,44 @@
 #!/usr/bin/env bash
 #
 # edgebench GOLD export recipe
-#   base Qwen/Qwen3-0.6B  ->  ExecuTorch 1.5.0 .pte  (XNNPACK, 8da4w)
+#   base Qwen/Qwen3-0.6B  ->  ExecuTorch 1.5.0 .pte  (XNNPACK, 8da4w, FUSED SDPA+KV cache)
 #
 # WHY this exists: on-device LLM artifacts are version-locked to the runtime, on
 # BOTH the .pte program/metadata contract AND the bundled tokenizer. A .pte must
 # be exported with the SAME ExecuTorch version the app links. Our app links
 # swiftpm-1.5.0, so we export with executorch==1.5.0 here. (See docs/EDGEBENCH_SPEC.md.)
 #
-# WHERE to run: Linux x86_64 — e.g. a Google Colab notebook. ExecuTorch publishes
-# NO macOS-x86_64 wheel and PyTorch caps at 2.2.2 on Intel macOS, so this cannot
-# run on an Intel Mac. In Colab, put the whole script in one cell prefixed with:
-#     %%bash
-# then download the two output files at the end.
+# WHY THE FRESH VENV: the earlier export crashed loading libcustom_ops_aot_lib.so
+# ("undefined torch symbol") because Colab's PRE-INSTALLED torch did not match the
+# torch ExecuTorch's prebuilt custom-ops lib was built against. The first fix
+# (disabling use_sdpa_with_kv_cache) produced a working .pte but with NO effective
+# KV cache -> decode ran at a flat ~1.9 tok/s (~17x slower than prefill). So we fix
+# it properly: a clean venv lets `pip install executorch==1.5.0` resolve its OWN
+# matching torch, the custom-ops lib loads, and we export WITH the fused op.
 #
-# OUTPUT: qwen3_0_6b_8da4w_et150.pte  +  tokenizer.json  (+ printed sha256)
+# WHERE to run: Linux x86_64 (e.g. Google Colab). ExecuTorch has no macOS-x86_64
+# wheel. In Colab, put this whole script in one `%%bash` cell, then download the
+# two outputs. If `pip install executorch==1.5.0` fails for lack of a wheel on the
+# Colab Python version, install uv and make the venv with Python 3.11:
+#     pip install -q uv && uv python install 3.11 && uv venv --python 3.11 "$VENV"
+#
+# OUTPUT: qwen3_0_6b_8da4w_et150_sdpa.pte  +  tokenizer.json  (+ printed sha256)
 set -euo pipefail
 
 ET_VERSION="1.5.0"                 # MUST match the app's swiftpm-<ver> runtime
-OUT_PTE="qwen3_0_6b_8da4w_et150.pte"
+OUT_PTE="qwen3_0_6b_8da4w_et150_sdpa.pte"
+VENV="/content/etenv"             # fresh, isolated env (change path off Colab)
 
-echo "==> installing executorch==${ET_VERSION} (pulls matching torch/torchao)"
-pip install -q "executorch==${ET_VERSION}" "huggingface_hub[cli]"
+echo "==> creating a clean venv so executorch pulls its OWN matching torch"
+python3 -m venv "${VENV}"
+PY="${VENV}/bin/python"
+"${PY}" -m pip install -q --upgrade pip
+echo "==> installing executorch==${ET_VERSION} (and its exact torch) + hub"
+"${PY}" -m pip install -q "executorch==${ET_VERSION}" "huggingface_hub"
+echo "    torch resolved to:"; "${PY}" -c "import torch; print('   ', torch.__version__)"
 
 echo "==> downloading base Qwen/Qwen3-0.6B weights"
-QWEN_DIR=$(python - <<'PY'
+QWEN_DIR=$("${PY}" - <<'PY'
 from huggingface_hub import snapshot_download
 print(snapshot_download("Qwen/Qwen3-0.6B"))
 PY
@@ -35,21 +49,16 @@ echo "==> fetching v1.5.0 model config + 8da4w export config (pinned)"
 RAW="https://raw.githubusercontent.com/pytorch/executorch/v${ET_VERSION}/examples/models/qwen3/config"
 curl -fsSL -o 0_6b_config.json           "${RAW}/0_6b_config.json"
 curl -fsSL -o qwen3_xnnpack_q8da4w.yaml  "${RAW}/qwen3_xnnpack_q8da4w.yaml"
-
-# Drop the FUSED custom SDPA op. Its ahead-of-time lib (libcustom_ops_aot_lib.so)
-# is prebuilt against a specific torch ABI and fails to load on Colab's Python
-# 3.13 / torch toolchain ("undefined symbol: _ZNR5torch7Library4_def…"). We keep
-# the KV cache (use_kv_cache stays True) and just skip the sdpa_with_kv_cache
-# fusion; the .pte still runs, using standard attention. Revisit the fused op
-# later with a pinned Python 3.11 + matching torch if we want that optimization.
-sed -i 's/use_sdpa_with_kv_cache: *True/use_sdpa_with_kv_cache: False/' qwen3_xnnpack_q8da4w.yaml
+# NOTE: we DO NOT disable use_sdpa_with_kv_cache this time — the fused op is the
+# whole point of the re-export (proper KV cache). The clean venv makes it loadable.
+echo "==> export config (fused SDPA should be True):"
+grep -i "use_sdpa_with_kv_cache" qwen3_xnnpack_q8da4w.yaml
 
 echo "==> converting HF weights -> ExecuTorch checkpoint"
-# convert_weights.py: positional (input_dir, output)
-python -m executorch.examples.models.qwen3.convert_weights "${QWEN_DIR}" qwen3_0_6b_converted.bin
+"${PY}" -m executorch.examples.models.qwen3.convert_weights "${QWEN_DIR}" qwen3_0_6b_converted.bin
 
-echo "==> exporting to .pte (XNNPACK, 8da4w, ctx 2048, correct Qwen3 bos/eos ids)"
-python -m executorch.extension.llm.export.export_llm \
+echo "==> exporting to .pte (XNNPACK, 8da4w, fused SDPA+KV cache, ctx 2048)"
+"${PY}" -m executorch.extension.llm.export.export_llm \
   --config qwen3_xnnpack_q8da4w.yaml \
   +base.model_class="qwen3_0_6b" \
   +base.params="0_6b_config.json" \
@@ -59,8 +68,8 @@ python -m executorch.extension.llm.export.export_llm \
 echo "==> copying matching tokenizer"
 cp "${QWEN_DIR}/tokenizer.json" tokenizer.json
 
-echo "==> DONE. Provenance (record these in models/artifacts.yaml):"
-echo "    executorch version : ${ET_VERSION}"
+echo "==> DONE. Provenance (record in models/artifacts.yaml):"
+echo "    executorch version : ${ET_VERSION}  (fused SDPA+KV cache)"
 ls -lh "${OUT_PTE}" tokenizer.json
 echo "    sha256:"
 sha256sum "${OUT_PTE}" tokenizer.json
