@@ -69,6 +69,17 @@ cache), seq length (prefill), dtype/quantization (hidden in torchao save step).
 
 ## Results log
 
-| Date | Build | Backend | Size MB | Load ms | TTFT ms | tok/s | Peak MB | PPL | Notes |
+| Date | Build | Backend | Size MB | Load ms | TTFT ms | decode tok/s | Peak MB | Device | Notes |
 |---|---|---|---|---|---|---|---|---|---|
-| _baseline pending_ | | | | | | | | | |
+| 2026-10-04 | qwen3-0.6b 8da4w gold (ET1.5.0) | xnnpack | 451 | 1273 | ~0 (broken) | ~1.8 | ~1626 | iPhone 16 Plus (A18) | ⚠️ FIRST run. Debug build + thermal=serious. TTFT mis-measured (prefill leaking into decode window). ~30× below physical expectation — see below. |
+
+**Reading the first result (the gap is the lesson):**
+- Measured decode ≈ **1.8 tok/s**. Eq.1 ceiling for a ~0.45 GB model on ~60 GB/s ≈
+  **~130 tok/s**; realistic CPU/XNNPACK ≈ 25–50 tok/s. We're ~30× under → a
+  *non-physical* bottleneck, not mere inefficiency.
+- Prime suspects: (1) **Debug build / debug ExecuTorch libs** (unoptimized C++),
+  (2) **thermal_state=serious** (device already throttling). Both inflate time hugely.
+- TTFT ≈ 0 ms is a **harness bug**: the first token callback fires at ~t0, so prefill
+  falls inside the decode window (visible as lp-sr decode 1.57 < sp-sr 1.85 — the long
+  prompt's prefill is being charged to decode). Must separate TTFT properly.
+- Next: re-run **Release build on a cool device**; then fix TTFT measurement.
