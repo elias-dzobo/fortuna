@@ -19,11 +19,12 @@ struct EdgebenchApp: App {
 // MARK: - Bundled build identity
 //
 // These MUST stay in sync with models/artifacts.yaml for the artifact you bundle.
-// Current baseline: qwen3-0.6b-ft.8da4w.executorch (community tier, a fine-tune —
-// perf-representative, not a quality baseline). See docs/EDGEBENCH_SPEC.md §4.
+// Baseline: qwen3-0.6b.8da4w.executorch.gold — base Qwen3-0.6B, exported with
+// ExecuTorch 1.5.0 (matches the app's swiftpm-1.5.0 runtime) by our own recipe.
+// See models/artifacts.yaml and docs/EDGEBENCH_SPEC.md §4.
 enum Bundled {
-    static let modelResource = "Qwen3-0.6B-8da4w-2k"        // qwen3_0_6b_8da4w.pte in the app bundle
-    static let tokenizerResource = "tokenizer"           // tokenizer.json in the app bundle
+    static let modelResource = "qwen3_0_6b_8da4w_et150"   // qwen3_0_6b_8da4w_et150.pte in the bundle
+    static let tokenizerResource = "tokenizer"            // tokenizer.json in the bundle
 
     // Empty: Qwen3 ships an HF tokenizer.json that already carries its special
     // tokens, so the engine uses TextRunner's 2-arg initializer (same as the
@@ -32,13 +33,13 @@ enum Bundled {
     static let specialTokens: [String] = []
 
     static let buildMeta = BuildInfo(
-        artifact_id: "qwen3-0.6b-ft.8da4w.executorch",
-        source_model: "Qwen/Qwen3-0.6B (fine-tuned)",
-        weights_sha256: "d416bcc4bd14d6a084c8c2491f047cb0a20cbea0c89b74506c7328d8dc3a203c",
+        artifact_id: "qwen3-0.6b.8da4w.executorch.gold",
+        source_model: "Qwen/Qwen3-0.6B",
+        weights_sha256: "f9c4c451e4c08b234cf8ad20753441af03a75e125d12586bd5aaa91f8dc57382",
         quant: "8da4w",
         runtime: "executorch",
         backend: "xnnpack",
-        provenance_tier: "community",
+        provenance_tier: "gold",
         model_size_mb: 0,   // filled in by engine.load()
         load_time_ms: 0     // filled in by engine.load()
     )

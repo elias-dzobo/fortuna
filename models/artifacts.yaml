@@ -78,12 +78,22 @@ artifacts:
       embedding_quantize: "8,0"
       type: PTQ
     context_length: 2048
+    notes: >-
+      Exported 2026-10-03 on Colab (Linux x86_64, Python 3.13). use_kv_cache=True
+      but use_sdpa_with_kv_cache=False — the fused custom SDPA op was dropped
+      because ExecuTorch 1.5.0's prebuilt AOT lib fails to load on that toolchain
+      (torch ABI mismatch). Standard attention; revisit the fusion with a pinned
+      Python 3.11 + matching torch.
     provenance:
       tier: gold
       recipe: scripts/export_qwen3_xnnpack_8da4w.sh
       source: Qwen/Qwen3-0.6B   # base weights, not a fine-tune
     file:
-      hf_repo: TODO             # target: edgebench/artifacts
+      hf_repo: TODO             # target: edgebench/artifacts (not yet published)
       filename: qwen3_0_6b_8da4w_et150.pte
-      size_bytes: TODO          # fill after export
-      sha256: TODO              # fill after export (printed by the recipe)
+      size_bytes: 473161472
+      sha256: f9c4c451e4c08b234cf8ad20753441af03a75e125d12586bd5aaa91f8dc57382
+    tokenizer:
+      filename: tokenizer.json
+      size_bytes: 11422654
+      sha256: aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
