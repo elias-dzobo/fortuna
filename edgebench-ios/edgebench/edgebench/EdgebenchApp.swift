@@ -8,6 +8,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 @main
 struct EdgebenchApp: App {
@@ -59,6 +60,9 @@ final class BenchVM: ObservableObject {
         guard !running else { return }
         running = true; errorText = ""; rows = []; savedPath = ""
         status = "Locating model…"
+        // Keep the screen awake for the whole run — an auto-lock mid-run would let
+        // iOS idle/suspend the app and corrupt the wall-clock timing.
+        UIApplication.shared.isIdleTimerDisabled = true
 
         Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else { return }
@@ -91,8 +95,12 @@ final class BenchVM: ObservableObject {
     private func set(status: String) { self.status = status }
     private func finish(rows: [WorkloadResult], path: String) {
         self.rows = rows; self.savedPath = path; self.status = "Complete"; self.running = false
+        UIApplication.shared.isIdleTimerDisabled = false
     }
-    private func fail(_ msg: String) { self.errorText = msg; self.status = "Failed"; self.running = false }
+    private func fail(_ msg: String) {
+        self.errorText = msg; self.status = "Failed"; self.running = false
+        UIApplication.shared.isIdleTimerDisabled = false
+    }
 }
 
 // MARK: - View

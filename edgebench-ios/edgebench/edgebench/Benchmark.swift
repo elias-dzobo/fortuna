@@ -2,68 +2,88 @@
 //  Benchmark.swift
 //  edgebench — per-run measurement recorder
 //
-//  Runtime-agnostic: it wraps a token stream. The FIRST recorded token marks the
-//  prefill→decode boundary (TTFT); throughput is computed over the decode window
-//  only, so prefill never contaminates tok/s (spec §2, §5).
+//  Runtime-agnostic: it timestamps every token callback. TTFT is the time to the
+//  first REAL token (end of prefill); decode throughput is computed over the decode
+//  window only, so prefill never contaminates tok/s (spec §2, §5).
+//
+//  Why the priming filter: ExecuTorch's TextRunner fires one callback at
+//  generate-start, before prefill compute (observed: first callback ~0.06 ms,
+//  callback count = maxNewTokens + 1). A real decoded token cannot arrive within a
+//  few ms of submit, so any leading callback inside `primingThresholdNs` is that
+//  priming emission and is excluded — the first callback after it is the true
+//  first token. This is a physical bound, not a guess about runner internals.
 //
 
 import Foundation
 
 /// One measured generation run.
 struct BenchmarkResult {
-    let ttftMs: Double          // prefill latency: submit -> first token
+    let ttftMs: Double          // submit -> first REAL token (prefill latency)
     let decodeTokPerSec: Double // steady-state decode (eq. 1), prefill excluded
-    let totalMs: Double
-    let genTokens: Int
+    let totalMs: Double         // submit -> last token
+    let genTokens: Int          // real generated tokens (priming callbacks excluded)
     let peakMemoryMB: Double
 }
 
-/// Records timing + memory for a single generation.
+/// Records per-token timestamps + memory for a single generation.
 ///
 ///   let rec = BenchmarkRecorder()
 ///   rec.start()                 // immediately before submitting the prompt
-///   // in the per-token callback:
-///   rec.recordToken()
-///   // after generation returns:
-///   let result = rec.finish()
+///   // in the per-token callback:  rec.recordToken()
+///   let result = rec.finish()   // after generation returns
 final class BenchmarkRecorder {
     private var startNs: UInt64 = 0
-    private var firstTokenNs: UInt64 = 0
-    private var lastTokenNs: UInt64 = 0
-    private var genTokens = 0
+    private var tokenNs: [UInt64] = []
     private var peakMemoryMB = 0.0
+
+    /// A decoded token cannot plausibly arrive within this window of submit;
+    /// earlier callbacks are the runner's priming emission. 5 ms is far below any
+    /// real prefill latency, yet far above the ~0.06 ms priming callback.
+    private let primingThresholdNs: UInt64 = 5_000_000  // 5 ms
 
     func start() {
         startNs = DispatchTime.now().uptimeNanoseconds
-        firstTokenNs = 0
-        lastTokenNs = 0
-        genTokens = 0
+        tokenNs.removeAll(keepingCapacity: true)
         peakMemoryMB = 0
         sampleMemory()
     }
 
-    /// Call once per generated token. First call marks TTFT; rest feed throughput.
+    /// Call once per token callback. We just record the time; classification into
+    /// prefill vs decode happens in finish().
     func recordToken() {
-        let now = DispatchTime.now().uptimeNanoseconds
-        if firstTokenNs == 0 { firstTokenNs = now }   // prefill boundary
-        lastTokenNs = now
-        genTokens += 1
+        tokenNs.append(DispatchTime.now().uptimeNanoseconds)
         sampleMemory()
     }
 
     func finish() -> BenchmarkResult {
         let endNs = DispatchTime.now().uptimeNanoseconds
-        let ttftMs = firstTokenNs > 0 ? ms(startNs, firstTokenNs) : 0
         let totalMs = ms(startNs, endNs)
-        // decode window = first token -> last token; tok/s over tokens AFTER the first.
-        let decodeMs = (firstTokenNs > 0 && lastTokenNs > firstTokenNs) ? ms(firstTokenNs, lastTokenNs) : 0
-        let decodeTokens = max(genTokens - 1, 0)
-        let tokPerSec = decodeMs > 0 ? Double(decodeTokens) / (decodeMs / 1000.0) : 0
+
+        // First callback landing > threshold after start = the first REAL token
+        // (prefill done). Everything before it is priming and is dropped.
+        guard let k = tokenNs.firstIndex(where: { ($0 &- startNs) > primingThresholdNs }) else {
+            // No real token seen (shouldn't happen on a real run).
+            return BenchmarkResult(ttftMs: 0, decodeTokPerSec: 0, totalMs: totalMs,
+                                   genTokens: 0, peakMemoryMB: peakMemoryMB)
+        }
+
+        let firstRealNs = tokenNs[k]
+        let lastNs = tokenNs[tokenNs.count - 1]
+        let realTokens = tokenNs.count - k                 // includes the first real token
+        let ttftMs = ms(startNs, firstRealNs)
+
+        // decode window = first real token -> last token; tok/s over tokens AFTER
+        // the first real one (realTokens - 1 intervals).
+        let decodeMs = ms(firstRealNs, lastNs)
+        let decodeIntervals = realTokens - 1
+        let decodeTokPerSec = (decodeIntervals > 0 && decodeMs > 0)
+            ? Double(decodeIntervals) / (decodeMs / 1000.0) : 0
+
         return BenchmarkResult(
             ttftMs: ttftMs,
-            decodeTokPerSec: tokPerSec,
+            decodeTokPerSec: decodeTokPerSec,
             totalMs: totalMs,
-            genTokens: genTokens,
+            genTokens: realTokens,
             peakMemoryMB: peakMemoryMB
         )
     }
