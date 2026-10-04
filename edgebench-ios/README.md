@@ -28,8 +28,13 @@ See the step-by-step in the chat / `../docs/EDGEBENCH_SPEC.md`. In short:
    `backend_xnnpack`, and the quantized/LLM kernels (over-link if unsure — a missing
    kernel is a runtime "operator not found").
 3. Add the model + tokenizer to the app bundle (**Copy Bundle Resources**):
-   `qwen3_0_6b_8da4w.pte` (from `../fortuna-ios/model_server/`) and `tokenizer.json`.
-4. Run on a **physical device** (simulator numbers are void — spec §2).
+   `qwen3_0_6b_8da4w_et150.pte` (from `../fortuna-ios/model_server/`) and `tokenizer.json`.
+4. **REQUIRED:** app target → Build Settings → **Other Linker Flags** → add `-all_load`.
+   ExecuTorch backends/kernels register via C++ static initializers; without
+   force-loading, the linker dead-strips them and model load fails at runtime with
+   `Error::NotFound (0x20)` — an *unregistered backend*, not a model problem.
+   (If `-all_load` causes duplicate-symbol errors, use `-force_load` per ET lib.)
+5. Run on a **physical device** (simulator numbers are void — spec §2).
 
 ## Known caveats (honest)
 
