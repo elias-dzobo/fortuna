@@ -18,9 +18,13 @@
 #
 # WHERE to run: Linux x86_64 (e.g. Google Colab). ExecuTorch has no macOS-x86_64
 # wheel. In Colab, put this whole script in one `%%bash` cell, then download the
-# two outputs. If `pip install executorch==1.5.0` fails for lack of a wheel on the
-# Colab Python version, install uv and make the venv with Python 3.11:
-#     pip install -q uv && uv python install 3.11 && uv venv --python 3.11 "$VENV"
+# two outputs.
+#
+# WHY uv + Python 3.11: Colab's `python3 -m venv` fails at ensurepip (Debian ships
+# venv without pip), and Colab's Python can be too new for the wheels. uv brings its
+# own pip-free bootstrap AND a managed Python 3.11 (guaranteed executorch/torch
+# wheels), while still giving us a CLEAN env so executorch resolves its own matching
+# torch — which is what makes the fused custom-ops lib load.
 #
 # OUTPUT: qwen3_0_6b_8da4w_et150_sdpa.pte  +  tokenizer.json  (+ printed sha256)
 set -euo pipefail
@@ -29,13 +33,15 @@ ET_VERSION="1.5.0"                 # MUST match the app's swiftpm-<ver> runtime
 OUT_PTE="qwen3_0_6b_8da4w_et150_sdpa.pte"
 VENV="/content/etenv"             # fresh, isolated env (change path off Colab)
 
-echo "==> creating a clean venv so executorch pulls its OWN matching torch"
-python3 -m venv "${VENV}"
+echo "==> creating a clean Python 3.11 venv via uv (executorch pulls its own torch)"
+pip install -q uv
+uv python install 3.11
+uv venv --python 3.11 "${VENV}"
 PY="${VENV}/bin/python"
-"${PY}" -m pip install -q --upgrade pip
 echo "==> installing executorch==${ET_VERSION} (and its exact torch) + hub"
-"${PY}" -m pip install -q "executorch==${ET_VERSION}" "huggingface_hub"
-echo "    torch resolved to:"; "${PY}" -c "import torch; print('   ', torch.__version__)"
+uv pip install --python "${PY}" "executorch==${ET_VERSION}" "huggingface_hub"
+echo "    python + torch resolved to:"
+"${PY}" -c "import sys,torch; print('   ', sys.version.split()[0], 'torch', torch.__version__)"
 
 echo "==> downloading base Qwen/Qwen3-0.6B weights"
 QWEN_DIR=$("${PY}" - <<'PY'
