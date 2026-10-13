@@ -36,7 +36,7 @@ VENV="/content/etenv"             # fresh, isolated env (change path off Colab)
 echo "==> creating a clean Python 3.11 venv via uv (executorch pulls its own torch)"
 pip install -q uv
 uv python install 3.11
-uv venv --python 3.11 "${VENV}"
+uv venv --python 3.11 --clear "${VENV}"   # --clear: overwrite any leftover env (idempotent re-runs)
 PY="${VENV}/bin/python"
 echo "==> installing executorch==${ET_VERSION} (and its exact torch) + hub"
 uv pip install --python "${PY}" "executorch==${ET_VERSION}" "huggingface_hub"
