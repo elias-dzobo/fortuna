@@ -55,3 +55,6 @@ data/
 **/*.xcuserstate
 **/DerivedData/
 *.xcworkspace/xcshareddata/IDEWorkspaceChecks.plist
+
+# Xcode container dumps (Download Container)
+*.xcappdata/
