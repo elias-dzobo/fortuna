@@ -24,8 +24,8 @@ struct EdgebenchApp: App {
 // ExecuTorch 1.5.0 (matches the app's swiftpm-1.5.0 runtime) by our own recipe.
 // See models/artifacts.yaml and docs/EDGEBENCH_SPEC.md §4.
 enum Bundled {
-    static let modelResource = "qwen3_0_6b_8da4w_et150"   // qwen3_0_6b_8da4w_et150.pte in the bundle
-    static let tokenizerResource = "tokenizer"            // tokenizer.json in the bundle
+    static let modelResource = "qwen3_0_6b_8da4w_et150_sdpa"  // fused SDPA+KV-cache build in the bundle
+    static let tokenizerResource = "tokenizer"                // tokenizer.json in the bundle
 
     // Empty: Qwen3 ships an HF tokenizer.json that already carries its special
     // tokens, so the engine uses TextRunner's 2-arg initializer (same as the
@@ -36,7 +36,7 @@ enum Bundled {
     static let buildMeta = BuildInfo(
         artifact_id: "qwen3-0.6b.8da4w.executorch.gold",
         source_model: "Qwen/Qwen3-0.6B",
-        weights_sha256: "f9c4c451e4c08b234cf8ad20753441af03a75e125d12586bd5aaa91f8dc57382",
+        weights_sha256: "07786b553d9661d36431426d06c268f385d453314f6722ca79f66c7e79653b48",
         quant: "8da4w",
         runtime: "executorch",
         backend: "xnnpack",

@@ -78,21 +78,22 @@ artifacts:
       embedding_quantize: "8,0"
       type: PTQ
     context_length: 2048
+    use_sdpa_with_kv_cache: true
     notes: >-
-      Exported 2026-10-03 on Colab (Linux x86_64, Python 3.13). use_kv_cache=True
-      but use_sdpa_with_kv_cache=False — the fused custom SDPA op was dropped
-      because ExecuTorch 1.5.0's prebuilt AOT lib fails to load on that toolchain
-      (torch ABI mismatch). Standard attention; revisit the fusion with a pinned
-      Python 3.11 + matching torch.
+      Exported 2026-10-15 on Colab (Linux x86_64) in a clean uv Python 3.11 env, so
+      executorch==1.5.0 resolved its own matching torch (2.14.1) and the fused custom
+      SDPA+KV-cache op loaded. Model confirms CustomKVCache() + SDPACustom(). Supersedes
+      the earlier no-sdpa build (f9c4c451…), which ran decode at a flat ~1.9 tok/s
+      because the KV cache was ineffective.
     provenance:
       tier: gold
       recipe: scripts/export_qwen3_xnnpack_8da4w.sh
       source: Qwen/Qwen3-0.6B   # base weights, not a fine-tune
     file:
       hf_repo: TODO             # target: edgebench/artifacts (not yet published)
-      filename: qwen3_0_6b_8da4w_et150.pte
-      size_bytes: 473161472
-      sha256: f9c4c451e4c08b234cf8ad20753441af03a75e125d12586bd5aaa91f8dc57382
+      filename: qwen3_0_6b_8da4w_et150_sdpa.pte
+      size_bytes: 468633472
+      sha256: 07786b553d9661d36431426d06c268f385d453314f6722ca79f66c7e79653b48
     tokenizer:
       filename: tokenizer.json
       size_bytes: 11422654
