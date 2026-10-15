@@ -298,41 +298,46 @@ final class EdgebenchEngine {
         return (rec.finish(), ObserverStats.parse(from: log))
     }
 
-    /// Run the full matrix: `warmup` discarded runs, then `runs` measured runs per
-    /// workload, reported as p50/p90 (spec §6). Returns a spec-compliant record.
-    /// Call off the main thread — generation blocks.
+    /// Run ONE workload: `warmup` discarded runs, then `runs` measured runs,
+    /// reported as p50/p90 (spec §6). Call off the main thread — generation blocks.
+    func runWorkload(_ w: Workload, runs: Int = 5, warmup: Int = 1,
+                     progress: ((String) -> Void)? = nil) throws -> WorkloadResult {
+        guard runner != nil else { throw EngineError.notLoaded }
+        for _ in 0..<max(warmup, 0) {                   // warm-up (discarded)
+            progress?("warmup: \(w.label)")
+            _ = try runOnce(w)
+        }
+        var ttfts: [Double] = [], decs: [Double] = [], totals: [Double] = [], rss: [Double] = [], toks: [Int] = []
+        var etPrefill: [Double] = [], etDecode: [Double] = [], etTtft: [Double] = []
+        for i in 0..<max(runs, 1) {
+            progress?("\(w.label) — run \(i + 1)/\(runs)")
+            let (r, obs) = try runOnce(w)
+            ttfts.append(r.ttftMs); decs.append(r.decodeTokPerSec)
+            totals.append(r.totalMs); rss.append(r.peakMemoryMB); toks.append(r.genTokens)
+            if let obs { etPrefill.append(obs.prefillTokPerSec); etDecode.append(obs.decodeTokPerSec); etTtft.append(obs.ttftMs) }
+        }
+        func med(_ xs: [Double]) -> Double? { xs.isEmpty ? nil : percentile(xs, 0.5) }
+        return WorkloadResult(
+            id: w.id, prompt_class: w.promptClass, response_class: w.responseClass,
+            ttft_ms: stat(ttfts), decode_tok_per_sec: stat(decs),
+            total_ms: stat(totals), peak_rss_mb: stat(rss),
+            generated_tokens_median: Int(percentile(toks.map(Double.init), 0.5)),
+            et_prefill_tok_per_sec_median: med(etPrefill),
+            et_decode_tok_per_sec_median: med(etDecode),
+            et_ttft_ms_median: med(etTtft))
+    }
+
+    /// Run the full matrix (every workload) and return a spec-compliant record.
     func runMatrix(runs: Int = 5, warmup: Int = 1,
                    progress: ((String) -> Void)? = nil) throws -> RunRecord {
-        guard runner != nil else { throw EngineError.notLoaded }
+        let results = try Workloads.all.map { try runWorkload($0, runs: runs, warmup: warmup, progress: progress) }
+        return makeRecord(results: results)
+    }
 
-        var results: [WorkloadResult] = []
-        for w in Workloads.all {
-            for _ in 0..<max(warmup, 0) {               // warm-up (discarded)
-                progress?("warmup: \(w.label)")
-                _ = try runOnce(w)
-            }
-            var ttfts: [Double] = [], decs: [Double] = [], totals: [Double] = [], rss: [Double] = [], toks: [Int] = []
-            var etPrefill: [Double] = [], etDecode: [Double] = [], etTtft: [Double] = []
-            for i in 0..<max(runs, 1) {
-                progress?("\(w.label) — run \(i + 1)/\(runs)")
-                let (r, obs) = try runOnce(w)
-                ttfts.append(r.ttftMs); decs.append(r.decodeTokPerSec)
-                totals.append(r.totalMs); rss.append(r.peakMemoryMB); toks.append(r.genTokens)
-                if let obs { etPrefill.append(obs.prefillTokPerSec); etDecode.append(obs.decodeTokPerSec); etTtft.append(obs.ttftMs) }
-            }
-            func med(_ xs: [Double]) -> Double? { xs.isEmpty ? nil : percentile(xs, 0.5) }
-            results.append(WorkloadResult(
-                id: w.id, prompt_class: w.promptClass, response_class: w.responseClass,
-                ttft_ms: stat(ttfts), decode_tok_per_sec: stat(decs),
-                total_ms: stat(totals), peak_rss_mb: stat(rss),
-                generated_tokens_median: Int(percentile(toks.map(Double.init), 0.5)),
-                et_prefill_tok_per_sec_median: med(etPrefill),
-                et_decode_tok_per_sec_median: med(etDecode),
-                et_ttft_ms_median: med(etTtft)
-            ))
-        }
-
-        let record = RunRecord(
+    /// Assemble a run record from whatever workload results you have (one or many).
+    /// Device info — including thermal state — is captured at record time.
+    func makeRecord(results: [WorkloadResult]) -> RunRecord {
+        RunRecord(
             schemaVersion: "0.1.0-draft",
             build: BuildInfo(
                 artifact_id: buildMeta.artifact_id, source_model: buildMeta.source_model,
@@ -344,7 +349,6 @@ final class EdgebenchEngine {
             thinking: thinking,
             workloads: results,
             generatedAt: ISO8601DateFormatter().string(from: Date()))
-        return record
     }
 
     /// Encode the record to JSON and write it to the app's Documents dir. Returns the path.
@@ -374,6 +378,15 @@ final class EdgebenchEngine {
 
     // MARK: - Device info (spec §6 gating inputs; nothing faked)
 
+    /// Current thermal state as a string. Cheap — safe to poll live for the UI.
+    static func thermalStateString() -> String {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: return "nominal"; case .fair: return "fair"
+        case .serious: return "serious"; case .critical: return "critical"
+        @unknown default: return "unknown"
+        }
+    }
+
     static func deviceInfo() -> DeviceInfo {
         var sys = utsname(); uname(&sys)
         let machine = withUnsafeBytes(of: &sys.machine) { raw -> String in
@@ -383,15 +396,11 @@ final class EdgebenchEngine {
         let ramGB = Double(ProcessInfo.processInfo.physicalMemory) / 1_000_000_000.0
         let lpm = ProcessInfo.processInfo.isLowPowerModeEnabled
 
-        var thermal = "unknown", power = "unknown", osVersion = "unknown", platform = "unknown"
+        let thermal = thermalStateString()
+        var power = "unknown", osVersion = "unknown", platform = "unknown"
         #if canImport(UIKit)
         platform = "ios"
         osVersion = UIDevice.current.systemVersion
-        switch ProcessInfo.processInfo.thermalState {
-        case .nominal: thermal = "nominal"; case .fair: thermal = "fair"
-        case .serious: thermal = "serious"; case .critical: thermal = "critical"
-        @unknown default: thermal = "unknown"
-        }
         UIDevice.current.isBatteryMonitoringEnabled = true
         switch UIDevice.current.batteryState {
         case .charging, .full: power = "external"; case .unplugged: power = "battery"
