@@ -17,6 +17,7 @@
 //
 
 import Foundation
+import CryptoKit
 import ExecuTorchLLM
 #if canImport(UIKit)
 import UIKit
@@ -175,6 +176,9 @@ struct BuildInfo: Codable {
     let provenance_tier: String
     let model_size_mb: Double
     let load_time_ms: Double
+    // true when the bundled .pte's actual sha256 matched the declared one (spec §3).
+    // Defaults true in the declared template; makeRecord sets the measured value.
+    var weights_sha256_verified: Bool = true
 }
 
 struct DeviceInfo: Codable {
@@ -214,6 +218,10 @@ final class EdgebenchEngine {
     private var runner: TextRunner?
     private var loadTimeMs: Double = 0
     private var modelSizeMB: Double = 0
+    /// sha256 of the actually-bundled .pte, and whether it matched buildMeta's
+    /// declared hash. Proves the app is running the model it claims (spec §3).
+    private(set) var loadedSha256 = ""
+    private(set) var shaVerified = false
 
     /// `buildMeta` carries the registry identity for this artifact. load_time_ms and
     /// model_size_mb are filled in by `load()`; the rest you pass from artifacts.yaml.
@@ -261,6 +269,27 @@ final class EdgebenchEngine {
             modelSizeMB = 0
         }
         print("edgebench: ✅ model loaded \(String(format: "%.0f", modelSizeMB)) MB in \(String(format: "%.0f", loadTimeMs)) ms")
+
+        // --- verify the bundled file is the model we claim to run (spec §3) ---
+        loadedSha256 = Self.sha256OfFile(modelPath) ?? ""
+        shaVerified = !loadedSha256.isEmpty && loadedSha256 == buildMeta.weights_sha256
+        if shaVerified {
+            print("edgebench: ✅ sha256 verified — bundled .pte matches declared build")
+        } else {
+            print("edgebench: ⚠️ sha256 MISMATCH — bundled=\(loadedSha256) declared=\(buildMeta.weights_sha256)")
+        }
+    }
+
+    /// Streamed sha256 of a file (hashes in 1 MB chunks so a ~450 MB model never
+    /// loads fully into memory).
+    static func sha256OfFile(_ path: String) -> String? {
+        guard let fh = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? fh.close() }
+        var hasher = SHA256()
+        while let chunk = try? fh.read(upToCount: 1 << 20), !chunk.isEmpty {
+            hasher.update(data: chunk)
+        }
+        return hasher.finalize().map { String(format: "%02x", $0) }.joined()
     }
 
     /// Wrap raw text in the Qwen3 chat template (domain-free: no persona system prompt).
@@ -341,10 +370,13 @@ final class EdgebenchEngine {
             schemaVersion: "0.1.0-draft",
             build: BuildInfo(
                 artifact_id: buildMeta.artifact_id, source_model: buildMeta.source_model,
-                weights_sha256: buildMeta.weights_sha256, quant: buildMeta.quant,
+                // report the MEASURED hash (ground truth), not the declared claim
+                weights_sha256: loadedSha256.isEmpty ? buildMeta.weights_sha256 : loadedSha256,
+                quant: buildMeta.quant,
                 runtime: buildMeta.runtime, backend: buildMeta.backend,
                 provenance_tier: buildMeta.provenance_tier,
-                model_size_mb: modelSizeMB, load_time_ms: loadTimeMs),
+                model_size_mb: modelSizeMB, load_time_ms: loadTimeMs,
+                weights_sha256_verified: shaVerified),
             device: Self.deviceInfo(),
             thinking: thinking,
             workloads: results,

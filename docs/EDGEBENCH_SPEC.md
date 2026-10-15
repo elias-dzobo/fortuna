@@ -216,7 +216,8 @@ Versioned JSON. `schemaVersion` tracks this spec. Target shape:
     "artifact_id": "qwen3-0.6b.8da4w.executorch",
     "source_model": "Qwen/Qwen3-0.6B",
     "revision": "…",
-    "weights_sha256": "…",
+    "weights_sha256": "…",       // the MEASURED hash of the bundled .pte (ground truth)
+    "weights_sha256_verified": true,  // matched the declared build hash at load (spec §3)
     "quant": "8da4w",
     "runtime": "executorch",
     "runtime_version": "1.x",

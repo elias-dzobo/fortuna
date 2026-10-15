@@ -43,6 +43,8 @@ final class BenchVM: ObservableObject {
     @Published var results: [String: WorkloadResult] = [:]
     @Published var savedPath = ""
     @Published var thermal = EdgebenchEngine.thermalStateString()
+    @Published var shaVerified = false
+    @Published var loadedShaShort = ""
 
     let workloads = Workloads.all
     private var engine: EdgebenchEngine?
@@ -111,6 +113,8 @@ final class BenchVM: ObservableObject {
     private func onLoaded(_ e: EdgebenchEngine) {
         engine = e; modelLoaded = true; loading = false; status = "Ready"
         thermal = EdgebenchEngine.thermalStateString()
+        shaVerified = e.shaVerified
+        loadedShaShort = String(e.loadedSha256.prefix(12))
     }
     private func store(_ r: WorkloadResult) {
         results[r.id] = r; thermal = EdgebenchEngine.thermalStateString()
@@ -191,10 +195,20 @@ struct ContentView: View {
     }
 
     private var buildCard: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 3) {
             Text(Bundled.buildMeta.artifact_id).font(.caption).foregroundStyle(.secondary)
             Text("\(Bundled.buildMeta.quant) · \(Bundled.buildMeta.runtime) · \(Bundled.buildMeta.backend) · \(Bundled.buildMeta.provenance_tier)")
                 .font(.caption2).foregroundStyle(.secondary)
+            Text("\(Bundled.modelResource).pte").font(.caption2).foregroundStyle(.secondary)
+            if vm.modelLoaded {
+                if vm.shaVerified {
+                    Label("sha256 verified · \(vm.loadedShaShort)…", systemImage: "checkmark.seal")
+                        .font(.caption2).foregroundStyle(.green)
+                } else {
+                    Label("sha256 MISMATCH — bundled .pte ≠ declared build", systemImage: "exclamationmark.triangle")
+                        .font(.caption2).foregroundStyle(.red)
+                }
+            }
         }
     }
 
