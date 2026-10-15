@@ -106,7 +106,7 @@ final class BenchVM: ObservableObject {
         catch { errorText = "\(error)" }
     }
 
-    private static func err(_ m: String) -> NSError {
+    nonisolated private static func err(_ m: String) -> NSError {
         NSError(domain: "edgebench", code: 1, userInfo: [NSLocalizedDescriptionKey: m])
     }
     private func set(_ s: String) { status = s }
