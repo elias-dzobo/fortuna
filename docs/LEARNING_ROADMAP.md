@@ -73,6 +73,21 @@ cache), seq length (prefill), dtype/quantization (hidden in torchao save step).
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-10-04 | qwen3-0.6b 8da4w gold (ET1.5.0, no-sdpa) | xnnpack | 451 | 1273 | ~0 (broken) | ~1.8 | ~1626 | iPhone 16 Plus (A18) | Run 1. Debug build + thermal=serious. TTFT mis-measured. |
 | 2026-10-04 | qwen3-0.6b 8da4w gold (ET1.5.0, no-sdpa) | xnnpack | 451 | 1247 | 818 / 2930 (short/long prompt) | 1.85–1.91 flat | ~1655 | iPhone 16 Plus (A18) | Run 2. **Release**, thinking off, thermal=serious. TTFT fixed (scales with prompt). Decode FLAT across context → KV-cache bottleneck confirmed. |
+| 2026-10-15 | qwen3-0.6b 8da4w gold (ET1.5.0, **FUSED SDPA**) | xnnpack | 447 | 1035 | 95 / ~700–825 (short/long prompt) | **126 / 59 / 64 / 43** (sp-sr/sp-lr/lp-sr/lp-lr) | ~1074 | iPhone 16 Plus (A18) | Run 3. Fused SDPA+KV cache. Decode **~65× faster** and now **varies with context** (peak ≈ bandwidth ceiling). thermal drifted nominal→serious mid-suite; sha256 verified. |
+
+**RESOLVED — the fused SDPA+KV cache fixed it (Run 3):**
+- Peak decode (sp-sr, small context) ≈ **126 tok/s ≈ ~85–95% of the eq.1 bandwidth
+  ceiling** (~0.45 GB / ~60 GB/s ≈ 130–150 tok/s). At minimal context, decode is
+  bandwidth-bound exactly as eq.1 says.
+- Decode now **decreases with context length** — sp-sr 126 > lp-sr 64 > sp-lr 59 >
+  lp-lr 43 — because a working KV cache means per-token attention cost grows with
+  sequence length (the broken flat-1.9 version recomputed full 2048-ctx attention
+  every step).
+- TTFT scales with prompt (95 ms short vs ~700–825 ms long) — prefill is compute-bound.
+- Thermal confound now visible IN the data: lp-sr read 84 tok/s (Run A, cooler) vs
+  64 tok/s (Run B, 3rd workload, thermal=fair) — same workload, ~24% slower when hot.
+  → must run each workload at thermal=nominal (the per-workload + cooldown flow).
+- peak RSS dropped ~1.6 GB → ~1.07 GB with the fused path.
 
 **The lesson (confirmed across two runs):**
 - Decode is **~1.9 tok/s, flat** across all four workloads and **~17× slower than
