@@ -103,6 +103,11 @@ struct WorkloadResult: Codable {
     let et_prefill_tok_per_sec_median: Double?
     let et_decode_tok_per_sec_median: Double?
     let et_ttft_ms_median: Double?
+    // Thermal state sampled at the start and end of THIS workload. Thermal drifts
+    // across a suite, so per-workload capture is what makes a row's conditions
+    // honest — a row that ran at "serious" is not comparable to one at "nominal".
+    let thermal_state_start: String
+    let thermal_state_end: String
 }
 
 /// One PyTorchObserver telemetry line emitted by ExecuTorch per generate().
@@ -332,6 +337,7 @@ final class EdgebenchEngine {
     func runWorkload(_ w: Workload, runs: Int = 5, warmup: Int = 1,
                      progress: ((String) -> Void)? = nil) throws -> WorkloadResult {
         guard runner != nil else { throw EngineError.notLoaded }
+        let thermalStart = Self.thermalStateString()
         for _ in 0..<max(warmup, 0) {                   // warm-up (discarded)
             progress?("warmup: \(w.label)")
             _ = try runOnce(w)
@@ -353,7 +359,9 @@ final class EdgebenchEngine {
             generated_tokens_median: Int(percentile(toks.map(Double.init), 0.5)),
             et_prefill_tok_per_sec_median: med(etPrefill),
             et_decode_tok_per_sec_median: med(etDecode),
-            et_ttft_ms_median: med(etTtft))
+            et_ttft_ms_median: med(etTtft),
+            thermal_state_start: thermalStart,
+            thermal_state_end: Self.thermalStateString())
     }
 
     /// Run the full matrix (every workload) and return a spec-compliant record.

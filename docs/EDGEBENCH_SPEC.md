@@ -243,7 +243,11 @@ Versioned JSON. `schemaVersion` tracks this spec. Target shape:
       // ExecuTorch's own PyTorchObserver numbers, for cross-validation; null if uncaptured
       "et_prefill_tok_per_sec_median": null,
       "et_decode_tok_per_sec_median": null,
-      "et_ttft_ms_median": null
+      "et_ttft_ms_median": null,
+      // thermal sampled per-workload (it drifts across a suite); a row at "serious"
+      // is not comparable to one at "nominal"
+      "thermal_state_start": "nominal",
+      "thermal_state_end": "fair"
     }
   ],
   "generatedAt": "…"
