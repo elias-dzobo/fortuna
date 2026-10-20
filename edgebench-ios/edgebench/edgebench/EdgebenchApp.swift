@@ -219,7 +219,7 @@ struct ContentView: View {
             ForEach(ModelCatalog.all) { Text($0.name).tag($0.id) }
         }
         .pickerStyle(.segmented)
-        .disabled(vm.busy || vm.modelLoaded)
+        .disabled(vm.busy)   // switching while loaded unloads + clears via select()
     }
 
     private var deviceCard: some View {
