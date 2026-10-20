@@ -98,3 +98,35 @@ artifacts:
       filename: tokenizer.json
       size_bytes: 11422654
       sha256: aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
+
+  # ---------------------------------------------------------------------------
+  # GOLD: Llama-3.2-1B, 8da4w XNNPACK, ExecuTorch 1.5.0, fused SDPA+KV cache.
+  # Phase-1 generality test (different family/size/tokenizer than Qwen3). Exported
+  # via scripts/export_llama3_2_1b_8da4w.sh from Meta's GATED original/ checkpoint
+  # (consolidated.00.pth + params.json + tokenizer.model). Fill sha256/size after
+  # the export runs. Tokenizer is tiktoken (.model), not HF json.
+  # ---------------------------------------------------------------------------
+  - id: llama-3.2-1b.8da4w.executorch.gold
+    model: llama-3.2-1b
+    runtime:
+      name: executorch
+      version: "1.5.0"
+      backend: xnnpack
+    format: pte
+    quant:
+      method: 8da4w
+      type: PTQ
+    use_sdpa_with_kv_cache: true
+    provenance:
+      tier: gold
+      recipe: scripts/export_llama3_2_1b_8da4w.sh
+      source: meta-llama/Llama-3.2-1B   # base weights (gated)
+    file:
+      hf_repo: TODO
+      filename: llama3_2_1b_8da4w_et150.pte
+      size_bytes: TODO
+      sha256: TODO
+    tokenizer:
+      filename: llama_tokenizer.model   # tiktoken format
+      size_bytes: TODO
+      sha256: TODO
