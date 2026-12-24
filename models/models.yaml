@@ -27,7 +27,7 @@ models:
     family: llama3
     source:
       hf_repo: meta-llama/Llama-3.2-1B-Instruct   # GATED — accept license + HF token to export
-      revision: TODO   # EB-005: the script prints 'HF revision (commit)'; paste it here
+      revision: 9213176726f574b556790deb65791e0c5aa438b6
     proposed_by: elias-dzobo
 
   # 3rd family (EB-006; OD2 = SmolLM2, Gemma-3-1B is not supported by export_llm at ET 1.5.0).

@@ -122,7 +122,7 @@ artifacts:
       type: PTQ
     context_length: 2048       # appended by the recipe (config default is 128)
     use_sdpa_with_kv_cache: true
-    notes: TODO                # EB-005: paste torch/executorch versions printed by the script
+    notes: "Colab export 2026-12-24: python 3.11.18, torch 2.14.0+cu130, executorch 1.5.0+cpu; config llama_xnnpack.yaml (xnnpack extended_ops, kv cache, fused sdpa) + ctx 2048"
     provenance:
       tier: gold
       recipe: scripts/export_llama3_2_1b_8da4w.sh
