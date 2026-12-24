@@ -74,7 +74,7 @@ artifacts:
     format: pte
     quant:
       method: 8da4w
-      group_size: 32
+      group_size: 32           # UNVERIFIED: the recipe yaml sets no group_size and v1.5.0 quantize.py defaults 8da4w to 128 (EB-005 note)
       embedding_quantize: "8,0"
       type: PTQ
     context_length: 2048
@@ -100,14 +100,16 @@ artifacts:
       sha256: aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4
 
   # ---------------------------------------------------------------------------
-  # GOLD: Llama-3.2-1B, 8da4w XNNPACK, ExecuTorch 1.5.0, fused SDPA+KV cache.
+  # GOLD: Llama-3.2-1B-Instruct, 8da4w XNNPACK, ExecuTorch 1.5.0, fused SDPA+KV cache.
   # Phase-1 generality test (different family/size/tokenizer than Qwen3). Exported
   # via scripts/export_llama3_2_1b_8da4w.sh from Meta's GATED original/ checkpoint
-  # (consolidated.00.pth + params.json + tokenizer.model). Fill sha256/size after
-  # the export runs. Tokenizer is tiktoken (.model), not HF json.
+  # (consolidated.00.pth + params.json + tokenizer.model) using ExecuTorch v1.5.0's
+  # llama_xnnpack.yaml (quant group 128, embeddings 4,32; NOT the Qwen3 settings).
+  # NOT YET EXPORTED: fill sha256/size/revision/notes from the script output (EB-005).
+  # Tokenizer is tiktoken (.model), not HF json.
   # ---------------------------------------------------------------------------
-  - id: llama-3.2-1b.8da4w.executorch.gold
-    model: llama-3.2-1b
+  - id: llama-3.2-1b-instruct.8da4w.executorch.gold
+    model: llama-3.2-1b-instruct
     runtime:
       name: executorch
       version: "1.5.0"
@@ -115,18 +117,57 @@ artifacts:
     format: pte
     quant:
       method: 8da4w
+      group_size: 128          # from v1.5.0 llama_xnnpack.yaml
+      embedding_quantize: "4,32"
       type: PTQ
+    context_length: 2048       # appended by the recipe (config default is 128)
     use_sdpa_with_kv_cache: true
+    notes: TODO                # EB-005: paste torch/executorch versions printed by the script
     provenance:
       tier: gold
       recipe: scripts/export_llama3_2_1b_8da4w.sh
-      source: meta-llama/Llama-3.2-1B   # base weights (gated)
+      source: meta-llama/Llama-3.2-1B-Instruct   # instruct weights (gated)
     file:
       hf_repo: TODO
-      filename: llama3_2_1b_8da4w_et150.pte
+      filename: llama3_2_1b_instruct_8da4w_et150.pte
+      size_bytes: 803033472
+      sha256: 208071537f2a4b68fd68271c83ee7761e994e739f1ce75f864face3a8870a036
+    tokenizer:
+      filename: llama_tokenizer.model   # tiktoken format
+      size_bytes: 2183982
+      sha256: 82e9d31979e92ab929cd544440f129d9ecd797b69e327f80f17e1c50d5551b55
+
+  # ---------------------------------------------------------------------------
+  # GOLD: SmolLM2-360M-Instruct, 8da4w XNNPACK, ExecuTorch 1.5.0, fused SDPA+KV cache.
+  # 3rd family (EB-006). scripts/export_smollm2_8da4w.sh; ungated. NOT YET EXPORTED:
+  # fill sha256/size/notes from the script output. group_size 32 is explicit (dim 960
+  # is not divisible by 128). HF tokenizer.json (bundle name smollm2_tokenizer.json).
+  # ---------------------------------------------------------------------------
+  - id: smollm2-360m-instruct.8da4w.executorch.gold
+    model: smollm2-360m-instruct
+    runtime:
+      name: executorch
+      version: "1.5.0"
+      backend: xnnpack
+    format: pte
+    quant:
+      method: 8da4w
+      group_size: 32
+      embedding_quantize: "8,0"
+      type: PTQ
+    context_length: 2048
+    use_sdpa_with_kv_cache: true
+    notes: TODO                # EB-006: paste torch/torchtune/executorch versions printed by the script
+    provenance:
+      tier: gold
+      recipe: scripts/export_smollm2_8da4w.sh
+      source: HuggingFaceTB/SmolLM2-360M-Instruct
+    file:
+      hf_repo: TODO
+      filename: smollm2_360m_instruct_8da4w_et150.pte
       size_bytes: TODO
       sha256: TODO
     tokenizer:
-      filename: llama_tokenizer.model   # tiktoken format
+      filename: smollm2_tokenizer.json
       size_bytes: TODO
       sha256: TODO
