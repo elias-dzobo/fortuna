@@ -73,7 +73,7 @@ cache), seq length (prefill), dtype/quantization (hidden in torchao save step).
 |---|---|---|---|---|---|---|---|---|---|
 | 2026-10-04 | qwen3-0.6b 8da4w gold (ET1.5.0, no-sdpa) | xnnpack | 451 | 1273 | ~0 (broken) | ~1.8 | ~1626 | iPhone 16 Plus (A18) | Run 1. Debug build + thermal=serious. TTFT mis-measured. |
 | 2026-10-04 | qwen3-0.6b 8da4w gold (ET1.5.0, no-sdpa) | xnnpack | 451 | 1247 | 818 / 2930 (short/long prompt) | 1.85–1.91 flat | ~1655 | iPhone 16 Plus (A18) | Run 2. **Release**, thinking off, thermal=serious. TTFT fixed (scales with prompt). Decode FLAT across context → KV-cache bottleneck confirmed. |
-| 2026-10-15 | qwen3-0.6b 8da4w gold (ET1.5.0, **FUSED SDPA**) | xnnpack | 447 | 1035 | 95 / ~700–825 (short/long prompt) | **126 / 59 / 64 / 43** (sp-sr/sp-lr/lp-sr/lp-lr) | ~1074 | iPhone 16 Plus (A18) | Run 3. Fused SDPA+KV cache. Decode **~65× faster** and now **varies with context** (peak ≈ bandwidth ceiling). thermal drifted nominal→serious mid-suite; sha256 verified. |
+| 2026-10-15 | qwen3-0.6b 8da4w gold (ET1.5.0, **FUSED SDPA**) | xnnpack | 447 | 1035 | 95 / ~700–825 (short/long prompt) | **126 / 59 / 64 / 43** (sp-sr/sp-lr/lp-sr/lp-lr) | ~1074 | iPhone 16 Plus (A18) | Run 3. Fused SDPA+KV cache. Decode **~65× faster** and now **varies with context** (peak ≈ bandwidth ceiling). thermal drifted nominal→serious mid-suite; sha256 verified. Raw record: `results/ios/iPhone17,4/qwen3-0.6b.8da4w.executorch.gold/2026-10-15T23-11-27Z.json` (see `results/README.md`; sp-sr decoded 16 of 32 tokens). |
 
 **RESOLVED — the fused SDPA+KV cache fixed it (Run 3):**
 - Peak decode (sp-sr, small context) ≈ **126 tok/s ≈ ~85–95% of the eq.1 bandwidth
