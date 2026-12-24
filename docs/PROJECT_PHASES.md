@@ -1,3 +1,5 @@
+> **Superseded for planning by [`docs/pm/ROADMAP.md`](pm/ROADMAP.md)** (2026-11-14): phases are mapped to milestones M0 to M5 there; this file is kept as the original rationale.
+
 # edgebench — project phases
 
 A milestone map so we build deliberately, not into the dark. Each phase has a goal,
