@@ -185,6 +185,9 @@ A 2×2 over prompt length × response length, isolating the two cost centers:
 fifth **sustained** workload (long response repeated for N minutes) captures thermal
 throttling — the metric cloud benchmarks structurally cannot have.
 
+Data-quality and comparability rules (labels, headline eligibility, cooldown gate) are in
+[METHODOLOGY](METHODOLOGY.md).
+
 Protocol: load build (record `load_time`, `model_size`, verify `sha256`) → discard ≥1
 warm-up → run each workload N≥5 times with KV/chat state reset between runs → greedy /
 temperature 0 → gate on charging state, low-power mode, thermal state (flag if not the
@@ -207,72 +210,60 @@ credible with anti-gaming controls:
 
 ## 8. Result schema
 
-Versioned JSON. `schemaVersion` tracks this spec. Target shape:
+Versioned JSON. The contract is the JSON Schema [`schema/result.v1.json`](../schema/result.v1.json)
+(draft 2020-12, `schemaVersion: "1.0.0"`); a converted real record is in
+[`schema/examples/run3.v1.json`](../schema/examples/run3.v1.json). Records written before v1
+carry `0.1.0-draft`; they are legacy (kept, never edited), not invalid. Rule for every
+nullable field: it is `null` only with an entry in `null_reasons` (principle 6: never fake a
+field). Hardware and Arm fields are **as reported by the device**, never derived or inferred.
 
-```json
-{
-  "schemaVersion": "0.1.0-draft",
-  "build": {
-    "artifact_id": "qwen3-0.6b.8da4w.executorch",
-    "source_model": "Qwen/Qwen3-0.6B",
-    "revision": "…",
-    "weights_sha256": "…",       // the MEASURED hash of the bundled .pte (ground truth)
-    "weights_sha256_verified": true,  // matched the declared build hash at load (spec §3)
-    "quant": "8da4w",
-    "runtime": "executorch",
-    "runtime_version": "1.x",
-    "backend": "xnnpack",
-    "provenance_tier": "gold"
-  },
-  "device": {
-    "platform": "ios",
-    "os_version": "…",
-    "soc": null, "ram_gb": null,
-    "thermal_state": null, "power_source": null, "low_power_mode": null
-  },
-  "thinking": false,            // reasoning mode (Qwen3 /no_think when false)
-  "workloads": [
-    {
-      "id": "lp-sr",
-      "prompt_class": "long", "response_class": "short",
-      "prompt_tokens": null,
-      "ttft_ms":            { "p50": 0, "p90": 0, "runs": 1 },
-      "decode_tok_per_sec": { "p50": 0, "p90": 0, "runs": 1 },
-      "total_ms":           { "p50": 0, "p90": 0, "runs": 1 },
-      "generated_tokens": 0,
-      // ExecuTorch's own PyTorchObserver numbers, for cross-validation; null if uncaptured
-      "et_prefill_tok_per_sec_median": null,
-      "et_decode_tok_per_sec_median": null,
-      "et_ttft_ms_median": null,
-      // thermal sampled per-workload (it drifts across a suite); a row at "serious"
-      // is not comparable to one at "nominal"
-      "thermal_state_start": "nominal",
-      "thermal_state_end": "fair"
-    }
-  ],
-  "generatedAt": "…"
-}
-```
+Existing fields (`build.*`, `device.*`, `thinking`, per-workload `ttft_ms`, `decode_tok_per_sec`,
+`total_ms`, `et_*`, `thermal_state_*`, `generatedAt`) keep their meaning; v1 adds:
+
+| Field | Meaning |
+|---|---|
+| `harness.{name,version,platform}` | harness name, its git sha (nullable), platform adapter id (`ios-executorch`) |
+| `build.compute_unit` | `cpu \| gpu \| npu \| mixed \| unknown`; required; NPU/mixed never grouped with CPU |
+| `build.build_type` | `debug \| release \| unknown`, of the harness binary |
+| `build.runtime_flags.kleidiai` | `true`/`false` only if verified for this build, else `null` |
+| `build.revision`, `build.runtime_version` | source-model commit (spec §3 `source_model@revision`); runtime version |
+| `device.hardware.soc`, `soc_source` | SoC name as the OS reports it (null if it does not, e.g. iOS), and how it was obtained |
+| `device.hardware.cpu_cores` | CPU clusters as reported: `count`, optional `name`/`part`/`max_freq_mhz` |
+| `device.hardware.cpu_features`, `cpu_features_source` | feature strings exactly as the OS reports them (`/proc/cpuinfo` Features, `sysctl hw.optional.arm.*`), and the source |
+| `device.hardware.{ram_gb,os,os_version,hw_id}` | RAM, OS, OS version, hardware id (`iPhone17,4`) |
+| `labels` (record and per workload) | closed enum: `debug_build`, `throttled`, `single_unit`, `community_tier_artifact`, `sha_unverified`, `output_length_short` (rules in [METHODOLOGY](METHODOLOGY.md)) |
+| `null_reasons` | map of field path to reason (record level: dotted path; per workload: field name) |
+| workload `chat_template`, `max_new_tokens` | prompt template id used (EB-003); forced decode target |
+| workload `prompt_tokens`, `prefill_tok_per_sec` | real prompt length (observer), `prompt_tokens / ttft`; nullable |
+| workload `generated_tokens`, `peak_rss_mb` | `{p50,p90,runs}` (replaces `generated_tokens_median`) |
+
+Deviation from EB-007's wording: `load_time_ms` stays on `build` (a per-load event, not a
+per-workload one). `prompt_tokens` is a number, not a stat (it is the same on every run).
 
 **Validation:** each run also captures ExecuTorch's `PyTorchObserver` telemetry and
 records `et_*` alongside our own measurement. When both are present they should agree;
 a divergence means our harness (or the observer) is wrong — the benchmark checks itself.
+`tools/validate.py` checks records against the schema and the registry.
 
 ## 9. Current implementation vs. spec (honest gap table)
 
-What `BenchmarkScreen.tsx` emits today (`schemaVersion: 0.0.1-draft`) vs. the target:
+What the native iOS engine (`edgebench-ios/`, `EdgebenchEngine.swift`) emits today
+(`schemaVersion: 0.1.0-draft`) vs. the v1 target:
 
 | Spec item | Implemented? | Note |
 |---|---|---|
-| Prefill/decode separation (TTFT, decode tok/s) | ✅ | via first-token timing |
+| Prefill/decode separation (TTFT, decode tok/s) | ✅ | per-token timestamps, priming callback filtered |
 | 2×2 workload matrix | ✅ | prompts, not token-pinned |
-| Structured run export | ✅ | flat shape, not yet §8 |
-| Registry (models/artifacts split, tiers) | ⚠️ | scaffolded in `models/`; app not yet reading it |
-| `weights_sha256` + provenance in build | ❌ | TODO — pick + hash baseline |
-| Pinned exact token counts / forced output length | ❌ | blocked by runtime ([§10](#10-open-questions)) |
-| N runs + p50/p90, warm-up discard | ❌ | single run currently |
-| Environment gating (thermal/power/LPM) | ❌ | not exposed by RN ([§10](#10-open-questions)) |
-| `peak_rss`, energy, sustained/thermal | ❌ | needs native path |
+| N runs + p50/p90, warm-up discard | ✅ | 5 runs + 1 warm-up |
+| `weights_sha256` measured + verified at load | ✅ | `sha256OfFile` |
+| Environment gating (thermal/power/LPM) | ⚠️ | recorded per workload (start/end); not enforced as a gate (METHODOLOGY: manual) |
+| `peak_rss` | ✅ | |
+| Per-model chat template, `prompt_tokens` | ✅ | catalog `ChatTemplate`; observer `prompt_tokens`, null if not captured (EB-003; device-unverified) |
+| Forced output length | ❌ | `ignore_eos` is not exposed by the Swift `Config` at ET 1.5.0; early stop is flagged, not prevented (EB-010) |
+| Registry (models/artifacts split, tiers) | ⚠️ | files in `models/`; app catalog mirrors them by hand; Llama hash/revisions TODO |
+| Schema v1 fields (`hardware`, `compute_unit`, `labels`, `null_reasons`, `harness`) | ❌ | schema exists; engine does not emit v1 yet (EB-011) |
+| Pinned exact token counts | ❌ | text prompts only |
+| Energy, sustained/thermal workload | ❌ | |
 | Result trust model (verification tiers) | ❌ | design only |
 | Quality proxy | ❌ | approach unresolved |
 

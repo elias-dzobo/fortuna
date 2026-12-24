@@ -1,0 +1,258 @@
+{
+  "schemaVersion": "1.0.0",
+  "harness": {
+    "name": "edgebench-ios",
+    "version": null,
+    "platform": "ios-executorch"
+  },
+  "build": {
+    "artifact_id": "qwen3-0.6b.8da4w.executorch.gold",
+    "source_model": "Qwen/Qwen3-0.6B",
+    "revision": null,
+    "weights_sha256": "07786b553d9661d36431426d06c268f385d453314f6722ca79f66c7e79653b48",
+    "weights_sha256_verified": true,
+    "quant": "8da4w",
+    "runtime": "executorch",
+    "runtime_version": "1.5.0",
+    "backend": "xnnpack",
+    "compute_unit": "cpu",
+    "provenance_tier": "gold",
+    "build_type": "unknown",
+    "runtime_flags": {
+      "kleidiai": null
+    },
+    "model_size_mb": 446.9237060546875,
+    "load_time_ms": 1035.277792
+  },
+  "device": {
+    "platform": "ios",
+    "hardware": {
+      "soc": null,
+      "soc_source": "unavailable",
+      "cpu_cores": null,
+      "cpu_features": null,
+      "cpu_features_source": "unavailable",
+      "ram_gb": 8.034484224,
+      "os": "ios",
+      "os_version": "18.4.1",
+      "hw_id": "iPhone17,4"
+    },
+    "thermal_state": "serious",
+    "power_source": "battery",
+    "low_power_mode": false
+  },
+  "thinking": false,
+  "workloads": [
+    {
+      "id": "sp-sr",
+      "prompt_class": "short",
+      "response_class": "short",
+      "chat_template": "qwen3-chatml",
+      "max_new_tokens": 32,
+      "prompt_tokens": null,
+      "generated_tokens": {
+        "p50": 16,
+        "p90": null,
+        "runs": 5
+      },
+      "ttft_ms": {
+        "p50": 95.342792,
+        "p90": 98.856125,
+        "runs": 5
+      },
+      "decode_tok_per_sec": {
+        "p50": 126.49185761793163,
+        "p90": 130.243146240964,
+        "runs": 5
+      },
+      "total_ms": {
+        "p50": 267.263416,
+        "p90": 272.869792,
+        "runs": 5
+      },
+      "prefill_tok_per_sec": null,
+      "peak_rss_mb": {
+        "p50": 1073.328125,
+        "p90": 1073.328125,
+        "runs": 5
+      },
+      "et_prefill_tok_per_sec_median": null,
+      "et_decode_tok_per_sec_median": null,
+      "et_ttft_ms_median": null,
+      "thermal_state_start": null,
+      "thermal_state_end": null,
+      "labels": [
+        "output_length_short"
+      ],
+      "null_reasons": {
+        "prompt_tokens": "pre-v1 record (schema 0.1.0-draft) did not capture this (tokenized prompt length was not recorded)",
+        "prefill_tok_per_sec": "needs prompt_tokens, which this record lacks",
+        "thermal_state_start": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "thermal_state_end": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "et_prefill_tok_per_sec_median": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "et_decode_tok_per_sec_median": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "et_ttft_ms_median": "pre-v1 record (schema 0.1.0-draft) did not capture this"
+      }
+    },
+    {
+      "id": "sp-lr",
+      "prompt_class": "short",
+      "response_class": "long",
+      "chat_template": "qwen3-chatml",
+      "max_new_tokens": 512,
+      "prompt_tokens": null,
+      "generated_tokens": {
+        "p50": 512,
+        "p90": null,
+        "runs": 5
+      },
+      "ttft_ms": {
+        "p50": 92.918167,
+        "p90": 106.977292,
+        "runs": 5
+      },
+      "decode_tok_per_sec": {
+        "p50": 58.65243954343467,
+        "p90": 70.08248652982586,
+        "runs": 5
+      },
+      "total_ms": {
+        "p50": 8843.453125,
+        "p90": 9396.480875,
+        "runs": 5
+      },
+      "prefill_tok_per_sec": null,
+      "peak_rss_mb": {
+        "p50": 1073.484375,
+        "p90": 1073.484375,
+        "runs": 5
+      },
+      "et_prefill_tok_per_sec_median": null,
+      "et_decode_tok_per_sec_median": null,
+      "et_ttft_ms_median": null,
+      "thermal_state_start": null,
+      "thermal_state_end": null,
+      "labels": [],
+      "null_reasons": {
+        "prompt_tokens": "pre-v1 record (schema 0.1.0-draft) did not capture this (tokenized prompt length was not recorded)",
+        "prefill_tok_per_sec": "needs prompt_tokens, which this record lacks",
+        "thermal_state_start": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "thermal_state_end": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "et_prefill_tok_per_sec_median": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "et_decode_tok_per_sec_median": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "et_ttft_ms_median": "pre-v1 record (schema 0.1.0-draft) did not capture this"
+      }
+    },
+    {
+      "id": "lp-sr",
+      "prompt_class": "long",
+      "response_class": "short",
+      "chat_template": "qwen3-chatml",
+      "max_new_tokens": 32,
+      "prompt_tokens": null,
+      "generated_tokens": {
+        "p50": 32,
+        "p90": null,
+        "runs": 5
+      },
+      "ttft_ms": {
+        "p50": 825.283084,
+        "p90": 848.792333,
+        "runs": 5
+      },
+      "decode_tok_per_sec": {
+        "p50": 63.72159828157238,
+        "p90": 64.24593616268457,
+        "runs": 5
+      },
+      "total_ms": {
+        "p50": 1367.4,
+        "p90": 1386.4585,
+        "runs": 5
+      },
+      "prefill_tok_per_sec": null,
+      "peak_rss_mb": {
+        "p50": 1074.25,
+        "p90": 1074.265625,
+        "runs": 5
+      },
+      "et_prefill_tok_per_sec_median": null,
+      "et_decode_tok_per_sec_median": null,
+      "et_ttft_ms_median": null,
+      "thermal_state_start": null,
+      "thermal_state_end": null,
+      "labels": [],
+      "null_reasons": {
+        "prompt_tokens": "pre-v1 record (schema 0.1.0-draft) did not capture this (tokenized prompt length was not recorded)",
+        "prefill_tok_per_sec": "needs prompt_tokens, which this record lacks",
+        "thermal_state_start": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "thermal_state_end": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "et_prefill_tok_per_sec_median": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "et_decode_tok_per_sec_median": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "et_ttft_ms_median": "pre-v1 record (schema 0.1.0-draft) did not capture this"
+      }
+    },
+    {
+      "id": "lp-lr",
+      "prompt_class": "long",
+      "response_class": "long",
+      "chat_template": "qwen3-chatml",
+      "max_new_tokens": 512,
+      "prompt_tokens": null,
+      "generated_tokens": {
+        "p50": 512,
+        "p90": null,
+        "runs": 5
+      },
+      "ttft_ms": {
+        "p50": 674.841583,
+        "p90": 722.09825,
+        "runs": 5
+      },
+      "decode_tok_per_sec": {
+        "p50": 42.98911128404887,
+        "p90": 45.3368192408485,
+        "runs": 5
+      },
+      "total_ms": {
+        "p50": 12616.709375,
+        "p90": 12711.303583,
+        "runs": 5
+      },
+      "prefill_tok_per_sec": null,
+      "peak_rss_mb": {
+        "p50": 1074.5625,
+        "p90": 1074.578125,
+        "runs": 5
+      },
+      "et_prefill_tok_per_sec_median": null,
+      "et_decode_tok_per_sec_median": null,
+      "et_ttft_ms_median": null,
+      "thermal_state_start": null,
+      "thermal_state_end": null,
+      "labels": [],
+      "null_reasons": {
+        "prompt_tokens": "pre-v1 record (schema 0.1.0-draft) did not capture this (tokenized prompt length was not recorded)",
+        "prefill_tok_per_sec": "needs prompt_tokens, which this record lacks",
+        "thermal_state_start": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "thermal_state_end": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "et_prefill_tok_per_sec_median": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "et_decode_tok_per_sec_median": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+        "et_ttft_ms_median": "pre-v1 record (schema 0.1.0-draft) did not capture this"
+      }
+    }
+  ],
+  "labels": [
+    "output_length_short",
+    "single_unit"
+  ],
+  "null_reasons": {
+    "harness.version": "pre-v1 record (schema 0.1.0-draft) did not capture this (harness git sha unknown for the Run 3 build)",
+    "build.revision": "models.yaml source revision is still TODO (EB-005)",
+    "build.runtime_flags.kleidiai": "not determined for this build; no evidence either way",
+    "device.hardware.soc": "iOS does not report an SoC name to apps; only hw_id is available",
+    "device.hardware.cpu_cores": "pre-v1 record (schema 0.1.0-draft) did not capture this",
+    "device.hardware.cpu_features": "pre-v1 record (schema 0.1.0-draft) did not capture this"
+  },
+  "generatedAt": "2026-10-15T23:11:27Z"
+}

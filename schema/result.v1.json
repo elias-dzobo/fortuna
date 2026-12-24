@@ -1,0 +1,991 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/elias-dzobo/edgebench/schema/result.v1.json",
+  "title": "edgebench result record v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "harness",
+    "build",
+    "device",
+    "thinking",
+    "workloads",
+    "labels",
+    "null_reasons",
+    "generatedAt"
+  ],
+  "$defs": {
+    "null_reasons": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "Map of field path to the reason it is null (spec principle 6: never fake a field)."
+    }
+  },
+  "properties": {
+    "schemaVersion": {
+      "const": "1.0.0"
+    },
+    "harness": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "version",
+        "platform"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "version": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "git sha of the harness build"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "platform": {
+          "type": "string",
+          "description": "platform adapter id, e.g. ios-executorch, android-llamacpp"
+        }
+      }
+    },
+    "build": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "artifact_id",
+        "source_model",
+        "revision",
+        "weights_sha256",
+        "weights_sha256_verified",
+        "quant",
+        "runtime",
+        "runtime_version",
+        "backend",
+        "compute_unit",
+        "provenance_tier",
+        "build_type",
+        "runtime_flags",
+        "model_size_mb",
+        "load_time_ms"
+      ],
+      "properties": {
+        "artifact_id": {
+          "type": "string"
+        },
+        "source_model": {
+          "type": "string"
+        },
+        "revision": {
+          "anyOf": [
+            {
+              "type": "string",
+              "description": "source model commit sha (spec 3: source_model@revision)"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "weights_sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "MEASURED sha256 of the bundled weights file."
+        },
+        "weights_sha256_verified": {
+          "type": "boolean",
+          "description": "measured hash matched the registry hash at load"
+        },
+        "quant": {
+          "type": "string"
+        },
+        "runtime": {
+          "type": "string"
+        },
+        "runtime_version": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "backend": {
+          "type": "string"
+        },
+        "compute_unit": {
+          "enum": [
+            "cpu",
+            "gpu",
+            "npu",
+            "mixed",
+            "unknown"
+          ],
+          "description": "Where the model executes. NPU/mixed records are never grouped with CPU records."
+        },
+        "provenance_tier": {
+          "enum": [
+            "gold",
+            "community"
+          ]
+        },
+        "build_type": {
+          "enum": [
+            "debug",
+            "release",
+            "unknown"
+          ],
+          "description": "Build configuration of the harness binary."
+        },
+        "runtime_flags": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kleidiai"
+          ],
+          "properties": {
+            "kleidiai": {
+              "enum": [
+                true,
+                false,
+                null
+              ],
+              "description": "true/false only if verified for this build; null if unknown."
+            }
+          }
+        },
+        "model_size_mb": {
+          "type": "number"
+        },
+        "load_time_ms": {
+          "type": "number"
+        }
+      }
+    },
+    "device": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "platform",
+        "hardware",
+        "thermal_state",
+        "power_source",
+        "low_power_mode"
+      ],
+      "properties": {
+        "platform": {
+          "enum": [
+            "ios",
+            "android"
+          ]
+        },
+        "hardware": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "soc",
+            "soc_source",
+            "cpu_cores",
+            "cpu_features",
+            "cpu_features_source",
+            "ram_gb",
+            "os",
+            "os_version",
+            "hw_id"
+          ],
+          "properties": {
+            "soc": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "description": "SoC name AS REPORTED by the device/OS; null if the OS does not report one. Never inferred from hw_id."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "soc_source": {
+              "type": "string",
+              "description": "How soc was obtained, e.g. 'ro.soc.model', or 'unavailable'."
+            },
+            "cpu_cores": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "count"
+                    ],
+                    "properties": {
+                      "count": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "name": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "part": {
+                        "anyOf": [
+                          {
+                            "type": "string"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      },
+                      "max_freq_mhz": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "null"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "description": "CPU clusters as reported."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cpu_features": {
+              "anyOf": [
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Feature strings exactly as the OS reports them (/proc/cpuinfo Features, sysctl hw.optional.arm.*). No normalisation, no derived claims."
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "cpu_features_source": {
+              "type": "string",
+              "description": "Where cpu_features came from, or 'unavailable'."
+            },
+            "ram_gb": {
+              "type": "number"
+            },
+            "os": {
+              "enum": [
+                "ios",
+                "android",
+                "linux",
+                "macos"
+              ]
+            },
+            "os_version": {
+              "type": "string"
+            },
+            "hw_id": {
+              "type": "string",
+              "description": "Hardware identifier as reported, e.g. iPhone17,4."
+            }
+          }
+        },
+        "thermal_state": {
+          "enum": [
+            "nominal",
+            "fair",
+            "serious",
+            "critical",
+            "unknown"
+          ]
+        },
+        "power_source": {
+          "enum": [
+            "external",
+            "battery",
+            "unknown"
+          ]
+        },
+        "low_power_mode": {
+          "type": "boolean"
+        }
+      }
+    },
+    "thinking": {
+      "type": "boolean"
+    },
+    "workloads": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "prompt_class",
+          "response_class",
+          "chat_template",
+          "max_new_tokens",
+          "prompt_tokens",
+          "generated_tokens",
+          "ttft_ms",
+          "decode_tok_per_sec",
+          "total_ms",
+          "prefill_tok_per_sec",
+          "peak_rss_mb",
+          "et_prefill_tok_per_sec_median",
+          "et_decode_tok_per_sec_median",
+          "et_ttft_ms_median",
+          "thermal_state_start",
+          "thermal_state_end",
+          "labels"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "prompt_class": {
+            "enum": [
+              "short",
+              "long"
+            ]
+          },
+          "response_class": {
+            "enum": [
+              "short",
+              "long"
+            ]
+          },
+          "chat_template": {
+            "type": "string",
+            "description": "Id of the per-model prompt template used (catalog data)."
+          },
+          "max_new_tokens": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Forced decode target (Config.maximumNewTokens)."
+          },
+          "prompt_tokens": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "generated_tokens": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "p50",
+              "p90",
+              "runs"
+            ],
+            "description": "Real generated tokens per run. p90 may be null ONLY when converting a pre-v1 record that kept just the median.",
+            "properties": {
+              "p50": {
+                "type": "number"
+              },
+              "p90": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "runs": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "ttft_ms": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "p50",
+              "p90",
+              "runs"
+            ],
+            "properties": {
+              "p50": {
+                "type": "number"
+              },
+              "p90": {
+                "type": "number"
+              },
+              "runs": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "decode_tok_per_sec": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "p50",
+              "p90",
+              "runs"
+            ],
+            "properties": {
+              "p50": {
+                "type": "number"
+              },
+              "p90": {
+                "type": "number"
+              },
+              "runs": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "total_ms": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "p50",
+              "p90",
+              "runs"
+            ],
+            "properties": {
+              "p50": {
+                "type": "number"
+              },
+              "p90": {
+                "type": "number"
+              },
+              "runs": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "prefill_tok_per_sec": {
+            "anyOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "p50",
+                  "p90",
+                  "runs"
+                ],
+                "properties": {
+                  "p50": {
+                    "type": "number"
+                  },
+                  "p90": {
+                    "type": "number"
+                  },
+                  "runs": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "peak_rss_mb": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "p50",
+              "p90",
+              "runs"
+            ],
+            "properties": {
+              "p50": {
+                "type": "number"
+              },
+              "p90": {
+                "type": "number"
+              },
+              "runs": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "et_prefill_tok_per_sec_median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "et_decode_tok_per_sec_median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "et_ttft_ms_median": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "thermal_state_start": {
+            "anyOf": [
+              {
+                "enum": [
+                  "nominal",
+                  "fair",
+                  "serious",
+                  "critical",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "thermal_state_end": {
+            "anyOf": [
+              {
+                "enum": [
+                  "nominal",
+                  "fair",
+                  "serious",
+                  "critical",
+                  "unknown"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "labels": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "enum": [
+                "debug_build",
+                "throttled",
+                "single_unit",
+                "community_tier_artifact",
+                "sha_unverified",
+                "output_length_short"
+              ]
+            }
+          },
+          "null_reasons": {
+            "$ref": "#/$defs/null_reasons"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "required": [
+                "prompt_tokens"
+              ],
+              "properties": {
+                "prompt_tokens": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "null_reasons"
+              ],
+              "properties": {
+                "null_reasons": {
+                  "type": "object",
+                  "required": [
+                    "prompt_tokens"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "prefill_tok_per_sec"
+              ],
+              "properties": {
+                "prefill_tok_per_sec": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "null_reasons"
+              ],
+              "properties": {
+                "null_reasons": {
+                  "type": "object",
+                  "required": [
+                    "prefill_tok_per_sec"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "thermal_state_start"
+              ],
+              "properties": {
+                "thermal_state_start": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "null_reasons"
+              ],
+              "properties": {
+                "null_reasons": {
+                  "type": "object",
+                  "required": [
+                    "thermal_state_start"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "thermal_state_end"
+              ],
+              "properties": {
+                "thermal_state_end": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "null_reasons"
+              ],
+              "properties": {
+                "null_reasons": {
+                  "type": "object",
+                  "required": [
+                    "thermal_state_end"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "et_prefill_tok_per_sec_median"
+              ],
+              "properties": {
+                "et_prefill_tok_per_sec_median": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "null_reasons"
+              ],
+              "properties": {
+                "null_reasons": {
+                  "type": "object",
+                  "required": [
+                    "et_prefill_tok_per_sec_median"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "et_decode_tok_per_sec_median"
+              ],
+              "properties": {
+                "et_decode_tok_per_sec_median": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "null_reasons"
+              ],
+              "properties": {
+                "null_reasons": {
+                  "type": "object",
+                  "required": [
+                    "et_decode_tok_per_sec_median"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "et_ttft_ms_median"
+              ],
+              "properties": {
+                "et_ttft_ms_median": {
+                  "type": "null"
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "null_reasons"
+              ],
+              "properties": {
+                "null_reasons": {
+                  "type": "object",
+                  "required": [
+                    "et_ttft_ms_median"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "labels": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "debug_build",
+          "throttled",
+          "single_unit",
+          "community_tier_artifact",
+          "sha_unverified",
+          "output_length_short"
+        ]
+      }
+    },
+    "null_reasons": {
+      "$ref": "#/$defs/null_reasons"
+    },
+    "generatedAt": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "device": {
+            "properties": {
+              "hardware": {
+                "properties": {
+                  "soc": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "null_reasons": {
+            "required": [
+              "device.hardware.soc"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "device": {
+            "properties": {
+              "hardware": {
+                "properties": {
+                  "cpu_cores": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "null_reasons": {
+            "required": [
+              "device.hardware.cpu_cores"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "device": {
+            "properties": {
+              "hardware": {
+                "properties": {
+                  "cpu_features": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "null_reasons": {
+            "required": [
+              "device.hardware.cpu_features"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "harness": {
+            "properties": {
+              "version": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "null_reasons": {
+            "required": [
+              "harness.version"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "build": {
+            "properties": {
+              "revision": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "null_reasons": {
+            "required": [
+              "build.revision"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "build": {
+            "properties": {
+              "runtime_version": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "null_reasons": {
+            "required": [
+              "build.runtime_version"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "build": {
+            "properties": {
+              "runtime_flags": {
+                "properties": {
+                  "kleidiai": {
+                    "type": "null"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "null_reasons": {
+            "required": [
+              "build.runtime_flags.kleidiai"
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
